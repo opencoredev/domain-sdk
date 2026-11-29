@@ -169,6 +169,8 @@ Never expose provider credentials through `NEXT_PUBLIC_`, `VITE_`, or another br
 
 ## 4. Add and refresh a domain
 
+`add()` takes a bare DNS hostname such as `app.customer.com`, not a URL. A value with a protocol, such as `https://app.customer.com`, fails with `INVALID_HOSTNAME`.
+
 ```ts title="src/server/customer-domain.ts"
 import { domains } from "./domains";
 

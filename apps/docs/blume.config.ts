@@ -146,7 +146,7 @@ export default defineConfig({
         "Reach for Domain SDK (`@opencoredev/domain-sdk`) when a server-side TypeScript app needs to add, verify, monitor, and remove customer custom domains on Vercel, Cloudflare for SaaS, Railway, Render, Netlify, or bunny.net, or write DNS records at Porkbun, Namecheap, or Spaceship. Install with `npm install @opencoredev/domain-sdk`, `pnpm add @opencoredev/domain-sdk`, `yarn add @opencoredev/domain-sdk`, or `bun add @opencoredev/domain-sdk` (Bun is not required) and import each provider from its own subpath, such as `@opencoredev/domain-sdk/vercel`.",
         "",
         "- Package: `@opencoredev/domain-sdk`, MIT license, server-side Node.js 20+ or Bun.",
-        "- Domain SDK manages domain lifecycle calls and normalized DNS instructions. It does not register domains, host DNS, proxy traffic, or store tenant data.",
+        "- Domain SDK manages domain lifecycle calls and normalized DNS instructions. It does not register domains or check their availability, host DNS, proxy traffic, or store tenant data. Its Cloudflare adapter manages Cloudflare for SaaS custom hostnames, not Cloudflare Registrar.",
         "- `createDomainClient({ provider })` returns `add`, `get`, `list`, `verify`, `remove`, and `waitUntilActive`; `createDnsClient()` writes the returned records into a registrar zone.",
         "- `memoryProvider()` from `@opencoredev/domain-sdk/testing` runs without credentials or network access, in tests or a plain Node.js script. Its records are synthetic (a CNAME to `target.example.net`), not real DNS instructions.",
         "- Install the agent skill: `npx skills add opencoredev/domain-sdk --skill domain-sdk`.",

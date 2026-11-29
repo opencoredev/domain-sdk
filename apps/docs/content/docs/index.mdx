@@ -1,9 +1,11 @@
 ---
 title: Custom domains and DNS SDK for TypeScript
-description: Domain SDK docs. Add and verify SaaS customer domains on Vercel, Cloudflare, Railway, Render, and Netlify, and write DNS records at Porkbun, Namecheap, and Spaceship.
+description: Add and verify SaaS customer domains on Vercel, Cloudflare for SaaS, Railway, Render, Netlify, and bunny.net. Write DNS records at Porkbun, Namecheap, and Spaceship.
 ---
 
 Domain SDK handles the custom-domain lifecycle across [Vercel](/docs/providers/vercel), [Cloudflare for SaaS](/docs/providers/cloudflare), [Railway](/docs/providers/railway), [Render](/docs/providers/render), [Netlify](/docs/providers/netlify), and [bunny.net](/docs/providers/bunny). Add a hostname, show your customer the exact DNS records, and track provider state until the domain is ready.
+
+Domain SDK works with domains your customers already own. It does not register domain names, check registry availability, or sell domains. Its Cloudflare adapter drives Cloudflare for SaaS custom hostnames, not Cloudflare Registrar.
 
 ```ts title="domains.ts"
 import { createDomainClient } from "@opencoredev/domain-sdk";
@@ -17,7 +19,7 @@ export const domains = createDomainClient({
 });
 ```
 
-Use Domain SDK when your SaaS needs to show exact DNS instructions, track provider-authoritative status, and keep provider-specific APIs out of the rest of your application. It does not register domains, host DNS, deploy apps, proxy traffic, or store tenant data.
+Use Domain SDK when your SaaS needs to show exact DNS instructions, track provider-authoritative status, and keep provider-specific APIs out of the rest of your application. It does not host DNS, deploy apps, proxy traffic, or store tenant data.
 
 ## Read next
 
