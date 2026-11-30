@@ -5,7 +5,7 @@ date: 2026-11-01
 type: blog
 ---
 
-Cloudflare for SaaS puts your customers' own domains, such as `app.customer.com`, in front of an app you run on a Cloudflare zone. Each one becomes a **custom hostname**: the customer adds a CNAME to a hostname you own, Cloudflare validates it, issues a TLS certificate, and proxies the traffic to your origin. The first 100 custom hostnames are included on the Free, Pro, and Business plans, and each one after that costs $0.10. Hostnames that are still pending count too, until you delete them.
+Cloudflare for SaaS puts your customers' own domains, such as `app.customer.com`, in front of an app you run on a Cloudflare zone. Each one becomes a **custom hostname**: the customer adds a CNAME to a hostname you own, Cloudflare validates it, issues a TLS certificate, and proxies the traffic to your origin. The first 100 custom hostnames are included on the Free, Pro, and Business plans, and each one after that costs $0.10 a month. Hostnames that are still pending count too, until you delete them.
 
 The setup itself is short, and our [Cloudflare provider page](/docs/providers/cloudflare) covers it. This guide is about what comes after, the questions that decide whether it works in production:
 
@@ -15,7 +15,7 @@ The setup itself is short, and our [Cloudflare provider page](/docs/providers/cl
 - **Errors.** "Does not CNAME to this zone", error 1016, certificates stuck pending, and the 15-certificates-a-minute limit.
 - **Fit.** When Cloudflare for SaaS is the right tool, and when your host's own domains API or a hosted proxy is simpler.
 
-The code uses plain `fetch` against the Cloudflare API, then [Domain SDK's Cloudflare adapter](/docs/providers/cloudflare). Every Cloudflare fact links to its page in the [Cloudflare for SaaS docs](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/), checked on 2026-11-01.
+The code uses plain `fetch` against the Cloudflare API, then [Domain SDK's Cloudflare adapter](/docs/providers/cloudflare). Every Cloudflare fact links to its page in the [Cloudflare for SaaS docs](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/), checked on 2026-11-01. The pricing and quota facts were checked again on 2026-11-30.
 
 ## How a request reaches your app
 
@@ -38,12 +38,12 @@ Cloudflare's [validation status page](https://developers.cloudflare.com/cloudfla
 
 ## Pricing and plan limits
 
-From Cloudflare's [Plans page](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) (last updated 2026-08-14):
+From Cloudflare's [Plans page](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) and its [pricing page](https://www.cloudflare.com/plans/), which gives the per-month rate (both checked 2026-11-30):
 
 |                                                                         | Free, Pro, Business | Enterprise                               |
 | ----------------------------------------------------------------------- | ------------------- | ---------------------------------------- |
 | Custom hostnames included                                               | 100                 | Custom                                   |
-| Each additional hostname                                                | $0.10               | Custom pricing                           |
+| Each additional hostname, per month                                     | $0.10               | Custom pricing                           |
 | Maximum hostnames                                                       | 50,000              | No fixed cap (contact sales past 50,000) |
 | Custom origin per hostname                                              | Yes                 | Yes                                      |
 | Wildcard custom hostnames                                               | No                  | Yes                                      |
@@ -229,9 +229,13 @@ It's more than you need when your host has its own custom domains API. Vercel, N
 
 ## Common questions
 
+### How much does Cloudflare for SaaS cost for custom hostnames?
+
+The first 100 custom hostnames are included on the Free, Pro, and Business plans, and each hostname past 100 costs $0.10 a month. With 500 customer domains you pay for 400 hostnames, which is $40 a month in hostname fees. Those plans stop at 50,000 hostnames, and Enterprise pricing is custom ([Plans](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) and Cloudflare's [pricing page](https://www.cloudflare.com/plans/), checked 2026-11-30). Hostnames that are still pending validation count until you delete them ([Quotas and billing](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/quotas-and-billing/)), so remove abandoned signups.
+
 ### Is Cloudflare for SaaS free?
 
-The first 100 custom hostnames are included on the Free, Pro, and Business plans, but you have to add payment details to turn it on, and each hostname past 100 costs $0.10. Pending hostnames count too, until you delete them.
+There's no hostname charge for up to 100 custom hostnames on the Free, Pro, or Business plan, but you have to add payment details to turn it on, and Pro and Business are paid zone plans.
 
 ### Can a customer use an apex domain like customer.com?
 
