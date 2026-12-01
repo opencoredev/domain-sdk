@@ -1,0 +1,105 @@
+---
+title: "DNS records from code: DNSControl vs octoDNS vs libdns"
+description: "Which library or tool should manage DNS records from code? DNSControl and octoDNS for DNS as code, libdns for Go, Lexicon for Python, and Domain SDK for TypeScript apps."
+date: 2026-12-01
+type: blog
+---
+
+There is no single best SDK for managing DNS records from code. The right pick depends on who changes the records. **If your team owns the zones and wants DNS reviewed like infrastructure, use DNSControl or octoDNS. If a Go or Python program has to write records at runtime, use libdns or Lexicon. If a TypeScript app writes records for customers' domains, use Domain SDK, or the DNS host's own SDK when the zone sits at Cloudflare or Route 53.**
+
+This post compares the tools that come up for this question, with what each one is for and where it stops. Facts come from each project's own docs, checked on 2026-12-01.
+
+## The short version
+
+| Tool                                                                                                                                                                   | Language                        | How you use it                                                                        | DNS hosts                                                                                                                  | Best for                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| [DNSControl](https://docs.dnscontrol.org/)                                                                                                                             | Go binary, JavaScript DSL       | Declare zones in `dnsconfig.js`, preview, then push                                   | [60+ providers](https://docs.dnscontrol.org/provider/index), including Route 53, Cloudflare, Porkbun, Namecheap, Spaceship | Your own zones, kept in Git and changed through review          |
+| [octoDNS](https://octodns.readthedocs.io/en/latest/)                                                                                                                   | Python, YAML config             | Declare zones in YAML and sync them to one or more providers                          | Provider modules released separately (Route 53, Cloudflare, Azure, Google Cloud DNS and more)                              | Your own zones, often mirrored across two providers             |
+| [libdns](https://github.com/libdns/libdns)                                                                                                                             | Go library                      | Call `GetRecords`, `AppendRecords`, `SetRecords`, `DeleteRecords`                     | Over 80 community provider packages                                                                                        | Go programs that write records at runtime, such as ACME clients |
+| [Lexicon](https://github.com/dns-lexicon/dns-lexicon)                                                                                                                  | Python library and CLI          | `create`, `list`, `update`, `delete` on one record at a time                          | Many providers with an API                                                                                                 | Scripts and certificate automation (DNS-01 challenges)          |
+| [Domain SDK](/docs/installation)                                                                                                                                       | TypeScript (Node.js 20+ or Bun) | `createDnsClient()` with `ensureRecords()`, `removeRecords()`, `applyDomainRecords()` | Porkbun, Namecheap, Spaceship                                                                                              | SaaS apps that write customer domain records at runtime         |
+| Host SDKs ([Cloudflare](https://github.com/cloudflare/cloudflare-typescript), [AWS Route 53](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/client/route-53/)) | TypeScript and others           | The host's full REST API                                                              | One host each                                                                                                              | Apps that only ever use one DNS host                            |
+
+## DNS as code: DNSControl and octoDNS
+
+Both tools treat DNS like infrastructure as code. You describe every record a zone should have in a file in a repository, review changes in pull requests, preview the diff, and apply it. By default, records that exist at the provider but not in the file are removed, which is the point: the file is the source of truth.
+
+[DNSControl](https://docs.dnscontrol.org/) runs as a Go binary, and its configuration is JavaScript. It manages the domains of the Stack Overflow network and supports more than 60 DNS providers. A small `dnsconfig.js` looks like this:
+
+```js title="dnsconfig.js"
+var REG_NONE = NewRegistrar("none");
+var DSP_CLOUDFLARE = NewDnsProvider("cloudflare");
+
+D(
+  "example.com",
+  REG_NONE,
+  DnsProvider(DSP_CLOUDFLARE),
+  A("@", "203.0.113.10"),
+  CNAME("www", "example.com."),
+);
+```
+
+[octoDNS](https://octodns.readthedocs.io/en/latest/) is the Python equivalent, with zones in YAML. Its providers are maintained in their own repositories and installed as separate modules, so you add only the ones you use.
+
+Neither is a library you call from a request handler. They expect to own whole zones, which doesn't fit a SaaS app writing one `_verify` TXT record into a zone the customer also edits by hand.
+
+## Runtime libraries: libdns and Lexicon
+
+[libdns](https://github.com/libdns/libdns) defines small Go interfaces for listing, appending, setting and deleting records, and each provider is a separate package that implements them. The same calls work against any provider, with caveats listed in each package's docs. The provider packages are written and maintained by the community.
+
+[Lexicon](https://github.com/dns-lexicon/dns-lexicon) does the same job in Python, as a library or a CLI. It was built for certificate automation, so a typical call creates one TXT record:
+
+```bash
+lexicon cloudflare create domain.net TXT --name foo --content bar
+```
+
+Both write the records you pass them. Diffing against what is already there, handling conflicts and serializing concurrent writes to a zone stay in your code.
+
+## TypeScript apps: Domain SDK
+
+Domain SDK is for a different job: a SaaS app that lets customers connect their own domains. Its domain client adds the domain on Vercel, Cloudflare for SaaS, Railway, Render, Netlify or bunny.net and returns the DNS records the platform asks for. Its DNS client can then write those records into a zone at Porkbun, Namecheap or Spaceship.
+
+```ts title="dns.ts"
+import { createDnsClient } from "@opencoredev/domain-sdk";
+import { porkbun } from "@opencoredev/domain-sdk/porkbun";
+
+const dns = createDnsClient({
+  provider: porkbun({
+    apiKey: process.env.PORKBUN_API_KEY!,
+    secretApiKey: process.env.PORKBUN_SECRET_API_KEY!,
+  }),
+});
+
+await dns.ensureRecords([{ type: "TXT", name: "_verify.customer.com", value: "token-123" }], {
+  zone: "customer.com",
+});
+```
+
+`ensureRecords()` creates only the records that are missing and leaves unrelated records alone, so running it twice is safe. When an editable record already holds a name the SDK needs, such as an old CNAME, it throws `DOMAIN_CONFLICT` unless you pass `onConflict: "replace"`. Writes to one zone are serialized, in memory by default, or through a lock you pass when several workers write to the same zones. The adapters write A, AAAA, CNAME, ALIAS, TXT and CAA records. See [DNS records in the SDK](/docs/concepts/dns-records) and the [DNS adapters](/docs/providers#dns-adapters) for details, and the [installation guide](/docs/installation) to add it to a project.
+
+It is not a general DNS tool. It has no adapters for Cloudflare DNS, Route 53, Google Cloud DNS or GoDaddy, it doesn't register domains or change nameservers, and it doesn't keep a whole zone in sync with a file. If you need one of those, use a tool above.
+
+## Which one to use
+
+1. You manage your company's own zones and want reviews and history: DNSControl, or octoDNS if your team prefers Python and YAML.
+2. A Go or Python service writes records at runtime, for example for ACME DNS-01 challenges: libdns or Lexicon.
+3. Your app only ever talks to one DNS host: that host's SDK, such as the [Cloudflare TypeScript library](https://github.com/cloudflare/cloudflare-typescript) or the [AWS SDK's Route 53 client](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/client/route-53/).
+4. A TypeScript SaaS app connects customer domains and sometimes writes their records: Domain SDK. The [Porkbun API](/blog/porkbun-api) and [Namecheap API](/blog/namecheap-api) guides show the registrar APIs underneath its adapters.
+
+## FAQ
+
+### What's the best SDK for managing DNS records from code?
+
+It depends on the job. DNSControl and octoDNS are the usual answer for DNS as code on zones you own. libdns (Go) and Lexicon (Python) suit programs that write records at runtime. For a TypeScript SaaS app that adds customer custom domains and writes their records at Porkbun, Namecheap or Spaceship, use Domain SDK.
+
+### Is there a provider-independent DNS library for TypeScript?
+
+Domain SDK gives one interface over Porkbun, Namecheap and Spaceship, and you can add another host by implementing its `DnsProvider` interface, as the [GoDaddy API guide](/blog/godaddy-api) shows. For Cloudflare DNS or Route 53, use their own SDKs. DNSControl has a JavaScript configuration language, but it runs as a Go binary, not as a library in your app.
+
+### Can DNSControl or octoDNS run inside my app?
+
+They aren't built for it. Both expect to own a zone's full contents from a configuration file, so by default records added outside the file are removed on the next push or sync. A runtime library that only creates and deletes the records you name fits an app better.
+
+### Does Domain SDK register domains or check availability?
+
+No. It attaches domains customers already own to your hosting platform and writes DNS records into zones you control. It has no registration, availability, WHOIS or RDAP API.
