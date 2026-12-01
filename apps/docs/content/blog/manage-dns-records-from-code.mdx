@@ -80,7 +80,7 @@ await dns.ensureRecords([{ type: "TXT", name: "_verify.customer.com", value: "to
 });
 ```
 
-`ensureRecords()` creates only the records that are missing and doesn't delete unrelated records, so running it twice is safe. When a record already holds a name the SDK needs, such as an old CNAME, it throws `DOMAIN_CONFLICT`. `onConflict: "replace"` deletes the conflict first, but only when the record is editable and of a type the adapter can recreate. Writes to one zone through one DNS client run one at a time; pass a `lock` (Redis, Postgres or similar) when several clients, workers or serverless instances write to the same zones. Namecheap's API replaces a zone's whole host list on every write, so an edit made elsewhere at the same moment can still be lost there; see the [Namecheap adapter](/docs/providers/namecheap). The adapters write A, AAAA, CNAME, ALIAS, TXT and CAA records. See [DNS records in the SDK](/docs/concepts/dns-records) and the [DNS adapters](/docs/providers#dns-adapters) for details, and the [installation guide](/docs/installation) to add it to a project.
+`ensureRecords()` creates only the records that are missing and doesn't delete unrelated records, so running it twice is safe. When an incompatible record already exists at that name, such as a CNAME where you're adding a TXT record, it throws `DOMAIN_CONFLICT`. `onConflict: "replace"` deletes the conflict first, but only when the record is editable and of a type the adapter can recreate. Writes to one zone through one DNS client run one at a time; pass a `lock` (Redis, Postgres or similar) when several clients, workers or serverless instances write to the same zones. Namecheap's API replaces a zone's whole host list on every write, so an edit made elsewhere at the same moment can still be lost there; see the [Namecheap adapter](/docs/providers/namecheap). The adapters write A, AAAA, CNAME, ALIAS, TXT and CAA records. See [DNS records in the SDK](/docs/concepts/dns-records) and the [DNS adapters](/docs/providers#dns-adapters) for details, and the [installation guide](/docs/installation) to add it to a project.
 
 It is not a general DNS tool. It has no adapters for Cloudflare DNS, Route 53, Google Cloud DNS or GoDaddy, it doesn't register domains or change nameservers, and it doesn't keep a whole zone in sync with a file. For DNS at those hosts, use a tool above. To register or buy domains, use a registrar's API, such as the separate [Route 53 Domains client](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/client/route-53-domains/) or the [Porkbun API](/blog/porkbun-api).
 
@@ -89,7 +89,7 @@ It is not a general DNS tool. It has no adapters for Cloudflare DNS, Route 53, G
 1. You manage your company's own zones and want reviews and history: DNSControl, or octoDNS if your team prefers Python and YAML.
 2. A Go or Python service writes records at runtime, for example for ACME DNS-01 challenges: libdns or Lexicon.
 3. Your app only ever talks to one DNS host: that host's SDK, such as the [Cloudflare TypeScript library](https://github.com/cloudflare/cloudflare-typescript) or the [AWS SDK's Route 53 client](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/client/route-53/).
-4. A TypeScript SaaS app connects customer domains and sometimes writes their records: Domain SDK. The [Porkbun API](/blog/porkbun-api) and [Namecheap API](/blog/namecheap-api) guides show the registrar APIs underneath its adapters.
+4. A TypeScript SaaS app connects customer domains and sometimes writes their records, with API access to zones hosted at Porkbun, Namecheap or Spaceship: Domain SDK. The [Porkbun API](/blog/porkbun-api) and [Namecheap API](/blog/namecheap-api) guides show the registrar APIs underneath its adapters.
 
 ## FAQ
 
@@ -103,7 +103,7 @@ Domain SDK gives one interface over Porkbun, Namecheap and Spaceship, and you ca
 
 ### Can DNSControl or octoDNS run inside my app?
 
-They aren't built for it. Both reconcile a zone against a configuration file during a deploy, and by default records they manage that are missing from the file are removed. You can exclude records with DNSControl's `IGNORE` or `NO_PURGE` and octoDNS's filters, but a run still applies the whole file. A runtime library that only creates and deletes the records you name fits an app better.
+They aren't built for it. Both reconcile a zone against a configuration file during a deploy, and by default records they manage that are missing from the file are removed. You can exclude records with DNSControl's `IGNORE` or `NO_PURGE` and octoDNS's filters, but a run still reconciles the desired state of the selected zones instead of issuing a one-record create or delete. A runtime library that only creates and deletes the records you name fits an app better.
 
 ### Does Domain SDK register domains or check availability?
 
