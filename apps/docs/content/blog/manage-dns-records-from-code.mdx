@@ -103,7 +103,7 @@ Domain SDK gives one interface over Porkbun, Namecheap and Spaceship, and you ca
 
 ### Can DNSControl or octoDNS run inside my app?
 
-They aren't built for it. Both reconcile a zone against a configuration file during a deploy, and by default unlisted records that the provider integration can manage are candidates for deletion. You can exclude records with DNSControl's `IGNORE` or `NO_PURGE` and octoDNS's filters, but a run still reconciles the desired state of the selected zones instead of issuing a one-record create or delete. A runtime library that only creates and deletes the records you name fits an app better.
+They aren't built for it. Both reconcile a zone against a configuration file during a deploy, and by default unlisted records that the provider integration can manage are candidates for deletion. DNSControl's `IGNORE` and octoDNS's filters can exclude records, and DNSControl's `NO_PURGE` prevents deletion without preventing updates, but a run still reconciles the desired state of the selected zones instead of issuing a one-record create or delete. A runtime library that only creates and deletes the records you name fits an app better.
 
 ### Does Domain SDK register domains or check availability?
 
