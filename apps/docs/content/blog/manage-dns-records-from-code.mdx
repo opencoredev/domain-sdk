@@ -22,7 +22,7 @@ This post compares the tools that come up for this question, with what each one 
 
 ## DNS as code: DNSControl and octoDNS
 
-Both tools treat DNS like infrastructure as code. You describe every record a zone should have in a file in a repository, review changes in pull requests, preview the diff, and apply it. The default workflow is reconciliation: records at the provider that aren't in the file get removed, even on the first push or sync, so the file is the source of truth. Import a zone's existing records into the file before the first run. Both can leave other records alone when you tell them to: DNSControl has [`IGNORE`](https://docs.dnscontrol.org/language-reference/domain-modifiers/ignore) and [`NO_PURGE`](https://docs.dnscontrol.org/language-reference/domain-modifiers/no_purge), and octoDNS has [filter processors](https://octodns.readthedocs.io/en/latest/api/processors/octodns.processor.filter.html) by name and type.
+Both tools treat DNS like infrastructure as code. You describe every record a zone should have in a file in a repository, review changes in pull requests, preview the diff, and apply it. The default workflow is reconciliation: on apply, unlisted records that the provider integration can manage are candidates for deletion, even on the first run and even if they were added outside the tool, so the file is the source of truth. Import a zone's existing records into the file before the first run. Both can leave other records alone when you tell them to: DNSControl's [`IGNORE`](https://docs.dnscontrol.org/language-reference/domain-modifiers/ignore) excludes matching records, and [`NO_PURGE`](https://docs.dnscontrol.org/language-reference/domain-modifiers/no_purge) suppresses deletions while still allowing updates, and octoDNS has [filter processors](https://octodns.readthedocs.io/en/latest/api/processors/octodns.processor.filter.html) by name and type.
 
 [DNSControl](https://docs.dnscontrol.org/) runs as a Go binary, and its configuration is JavaScript. It manages the domains of the Stack Overflow network and supports more than 60 DNS providers. A small `dnsconfig.js` looks like this:
 
@@ -103,7 +103,7 @@ Domain SDK gives one interface over Porkbun, Namecheap and Spaceship, and you ca
 
 ### Can DNSControl or octoDNS run inside my app?
 
-They aren't built for it. Both reconcile a zone against a configuration file during a deploy, and by default records at the provider that are missing from the file are removed. You can exclude records with DNSControl's `IGNORE` or `NO_PURGE` and octoDNS's filters, but a run still reconciles the desired state of the selected zones instead of issuing a one-record create or delete. A runtime library that only creates and deletes the records you name fits an app better.
+They aren't built for it. Both reconcile a zone against a configuration file during a deploy, and by default unlisted records that the provider integration can manage are candidates for deletion. You can exclude records with DNSControl's `IGNORE` or `NO_PURGE` and octoDNS's filters, but a run still reconciles the desired state of the selected zones instead of issuing a one-record create or delete. A runtime library that only creates and deletes the records you name fits an app better.
 
 ### Does Domain SDK register domains or check availability?
 
