@@ -44,7 +44,7 @@ const domain = await domains.add("app.customer.com");
 
 ## Errors and limitations
 
-GraphQL errors are detected even with HTTP 200. Unavailable domains map to `DOMAIN_CONFLICT`. The current public API has no explicit verification mutation, so refresh state with `refresh()`. Wildcards remain disabled in v0.1.
+GraphQL errors are detected even with HTTP 200. Unavailable domains map to `DOMAIN_CONFLICT`. The current public API has no explicit verification mutation, so refresh state with `refresh()`. The adapter keeps wildcards disabled.
 
 Official references: [Public API](https://docs.railway.com/integrations/api), [manage domains](https://docs.railway.com/integrations/api/manage-domains), [working with domains](https://docs.railway.com/networking/domains/working-with-domains), and [Railway Domains](https://docs.railway.com/networking/domains/railway-domains).
 
