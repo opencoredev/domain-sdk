@@ -8,6 +8,14 @@ describe("normalizeHostname", () => {
     ["bücher.example", "xn--bcher-kva.example"],
   ])("normalizes %s", (input, expected) => expect(normalizeHostname(input)).toBe(expected));
 
+  test("accepts 253 ASCII characters but rejects 254", () => {
+    const prefix = `${"a".repeat(63)}.`.repeat(3);
+    const hostname = `${prefix}${"b".repeat(61)}`;
+
+    expect(normalizeHostname(hostname)).toBe(hostname);
+    expect(() => normalizeHostname(`${hostname}b`)).toThrow("the hostname exceeds 253 characters");
+  });
+
   test.each([
     "",
     "localhost",
