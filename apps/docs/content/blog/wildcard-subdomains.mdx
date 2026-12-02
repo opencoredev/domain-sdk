@@ -50,7 +50,7 @@ Checked against each platform's docs on 2026-11-03. The last column says whether
 
 Sources: [Vercel wildcard domains](https://vercel.com/docs/domains/working-with-domains/add-a-domain#using-wildcard-domain), [Render wildcard domains](https://render.com/docs/custom-domains#wildcard-domains), [Railway wildcard domains](https://docs.railway.com/networking/domains/working-with-domains#wildcard-domains), [Netlify HTTPS](https://docs.netlify.com/manage/domains/secure-domains-with-https/https-ssl/), [bunny.net wildcard certificates](https://bunny.net/docs/cdn/ssl-setup), [Cloudflare Universal SSL](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/), [Cloudflare for SaaS plans](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/), and [Workers for Platforms subdomain routing](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/configuration/hostname-routing/).
 
-Railway's API does accept wildcard domains, but Domain SDK's Railway adapter keeps them disabled, so it attaches each tenant hostname on its own. The same fallback works on Netlify and Cloudflare: one `add()` per tenant, each with its own certificate.
+Railway's API does accept wildcard domains, but Domain SDK's Railway adapter keeps them disabled, so it attaches each tenant hostname on its own. The same fallback works on Netlify and Cloudflare: one `add()` per tenant.
 
 ## Provision the wildcard with Domain SDK
 
