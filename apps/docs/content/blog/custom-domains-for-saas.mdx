@@ -40,7 +40,7 @@ The catch is that every platform's API is different. Vercel wants a `TXT` record
 
 ### Hosted custom-domain proxy
 
-Approximated, SaaS Custom Domains and similar services run the TLS edge as a product. You create a domain through their API, the customer points DNS at their servers, and they proxy requests to your app with the original hostname attached. They work in front of any host, including ones with no domain API, and they handle certificates, renewals and the edge for you. Their own guides cover setup well. The trade-offs are a per-domain monthly cost and one more company in your request path. Plan the exit up front: if customers point their `CNAME` at a hostname you control, such as `domains.yourapp.com`, which in turn points at the proxy ([Approximated documents this setup](https://approximated.app/docs/how-approximated-works), read 2026-11-09), you can move later without asking anyone to change DNS. Customers pointed straight at the vendor's addresses would have to. Domain SDK has no adapter for them; use their APIs directly.
+Approximated, SaaS Custom Domains and similar services run the TLS edge as a product. You create a domain through their API, the customer points DNS at their servers, and they proxy requests to your app with the original hostname attached. They work in front of any host, including ones with no domain API, and they handle certificates, renewals and the edge for you. Their own guides cover setup well. The trade-offs are a per-domain monthly cost and one more company in your request path. Plan the exit up front: if customers point their `CNAME` at a hostname you control, such as `domains.yourapp.com`, which in turn points at the proxy ([Approximated documents this setup](https://approximated.app/docs/#how-approximated-works), read 2026-12-02), you can move later without asking anyone to change DNS. Customers pointed straight at the vendor's addresses would have to. Domain SDK has no adapter for them; use their APIs directly.
 
 ### Your own proxy with on-demand TLS
 
@@ -54,7 +54,7 @@ The rest of this post builds the claim, DNS, certificate and removal steps with 
 
 ### 1. Create the client on the server
 
-The client holds a platform token, so it belongs in server code only:
+The client holds a platform token, so it belongs in server code only. The package runs server-side on Node.js 20 or later, or on Bun, and ships ESM JavaScript with TypeScript types, so it works from JavaScript as well as TypeScript:
 
 ```ts title="server/domains.ts"
 import { createDomainClient } from "@opencoredev/domain-sdk";
@@ -179,7 +179,7 @@ export async function checkDomain(hostname: string) {
 }
 ```
 
-Route traffic only once `status` is `active`. For a short wait inside a job, `domains.waitUntilActive(hostname)` polls with backoff and throws a `TIMEOUT` error after 5 minutes by default. [Poll until a domain is active](/docs/guides/poll-until-active) has the options, and [Troubleshoot custom domain SSL certificates](/docs/guides/troubleshoot-certificates) covers domains that stay pending.
+Route traffic only once `status` is `active`. For a short wait inside a job, `domains.waitUntilActive(hostname)` polls with backoff. By default it rejects with `VERIFICATION_FAILED` as soon as a check returns `failed`, and with `TIMEOUT` when its default 5-minute deadline has passed and the latest check returned neither `active` nor `failed`, or sooner when a provider's `Retry-After` would run past the deadline. [Poll until a domain is active](/docs/guides/poll-until-active) has the options, and [Troubleshoot custom domain SSL certificates](/docs/guides/troubleshoot-certificates) covers domains that stay pending.
 
 ### 4. Route requests by hostname
 
