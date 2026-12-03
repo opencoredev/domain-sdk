@@ -11,7 +11,7 @@ createSubdomainClient(options: {
 }): SubdomainClient
 ```
 
-`createSubdomainClient` manages tenant subdomains such as `acme.mydomain.com` under one parent domain your application owns. Import it from `@opencoredev/domain-sdk` and pass a [`createDomainClient`](./create-domain-client.mdx) client for the platform that serves tenant traffic. Its per-tenant lifecycle methods take a tenant label (`acme`) rather than a full hostname, check it, and call the domain client with `acme.mydomain.com`. It is server-side only: it throws `INVALID_CONFIGURATION` in a browser, or when `domainClient` or `baseDomain` is missing. Like the domain client, it keeps no state.
+`createSubdomainClient` manages tenant subdomains such as `acme.mydomain.com` under one parent domain your application owns. Import it from `@opencoredev/domain-sdk` and pass a [`createDomainClient`](./create-domain-client.mdx) client for the platform that serves tenant traffic. Its per-tenant lifecycle methods take a tenant label (`acme`) rather than a full hostname, check it, and call the domain client with `acme.mydomain.com`. It is server-side only: it throws `INVALID_CONFIGURATION` when `window` or `document` is defined, as in a browser, or when `domainClient` or `baseDomain` is missing. Like the domain client, it keeps no state.
 
 The wildcard methods need a provider whose `capabilities.wildcardDomains` is `true`. Among the built-in adapters, that is Vercel, Render and bunny.net. On Railway, Cloudflare for SaaS, Netlify and the in-memory testing adapter, `supportsWildcard` is `false` and every wildcard method rejects with `UNSUPPORTED_OPERATION`, so attach one hostname per tenant with `add(label)` instead.
 
@@ -28,7 +28,7 @@ The wildcard methods need a provider whose `capabilities.wildcardDomains` is `tr
 | `provisionWildcard()` and wildcard lifecycle methods | lifecycle | Add, get, refresh, verify, or remove the wildcard hostname.                                        |
 | `waitUntilWildcardActive()`                          | `Domain`  | Poll the wildcard hostname until active.                                                           |
 
-Labels must contain exactly one DNS label. Reserved labels, wildcards, nested subdomains, and hostnames outside `baseDomain` are rejected with `INVALID_HOSTNAME` before any provider request.
+Labels must contain exactly one DNS label. A label or hostname you pass that is reserved, a wildcard, a nested subdomain, or outside `baseDomain` is rejected with `INVALID_HOSTNAME` before any provider request.
 
 `reservedLabels` defaults to `DEFAULT_RESERVED_LABELS`: `www`, `api`, `admin`, and `mail`. A list you pass replaces the defaults, so `[]` reserves nothing and `[...DEFAULT_RESERVED_LABELS, "billing"]` extends them. Underscore labels such as `_acme-challenge` are always rejected as malformed.
 
