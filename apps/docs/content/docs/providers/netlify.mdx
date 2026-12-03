@@ -1,11 +1,11 @@
 ---
-title: "Netlify custom domain: DNS records, 75.2.60.5, and the API"
-description: "Point a custom domain at Netlify: a CNAME to your .netlify.app subdomain, or for an apex domain an ALIAS to apex-loadbalancer.netlify.com or an A record to 75.2.60.5. SSL, site ID, and the API."
+title: "Netlify custom domain DNS records: CNAME, ALIAS, 75.2.60.5"
+description: "Netlify DNS records for a custom domain: a CNAME from www or any subdomain to your .netlify.app name; for the apex, an ALIAS to apex-loadbalancer.netlify.com or an A record to 75.2.60.5. Plus Netlify DNS, SSL and the API."
 ---
 
 To add a custom domain to a Netlify site by hand, open **Domain management > Production domains**, add the domain (a second one becomes a domain alias), then create the DNS record Netlify shows under **Pending DNS verification** at your DNS provider. Netlify provisions a Let's Encrypt certificate once DNS points to it. To do the same from code, this adapter adds each customer hostname as a domain alias through the Netlify API and returns the record to show your customer.
 
-These are the records Netlify asks for at an external DNS provider ([external DNS](https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/), checked 2026-11-16):
+These are the records Netlify asks for at an external DNS provider ([external DNS](https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/), checked 2026-12-03):
 
 | Hostname                                        | Record                                | Value                                                                                        |
 | ----------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -62,6 +62,10 @@ In the Netlify UI, open **Project configuration > General > Project details > Pr
 ### Why isn't Netlify provisioning an SSL certificate for my custom domain?
 
 Netlify can only issue the certificate after the domain's DNS records point to Netlify and the old records' TTLs have expired. If the domain runs through a proxy such as Cloudflare's orange-cloud mode, switch the record to DNS only: Netlify has to terminate TLS itself. If the certificate covers one name but not another, select **Renew certificate** under **Domain management > HTTPS**. A `CAA` record, if you have one, must allow `letsencrypt.org`. See [Netlify's troubleshooting guide](https://docs.netlify.com/manage/domains/troubleshooting-tips/) and [Troubleshoot custom domain SSL certificates](/docs/guides/troubleshoot-certificates).
+
+### Should I use Netlify DNS or keep my external DNS provider?
+
+Either works. With external DNS you keep your current provider and add the records in the table above, which Netlify shows under **Domain management > Production domains > Pending DNS verification**. With Netlify DNS you delegate the whole domain: copy any existing records, such as `MX` for email, into the Netlify DNS zone first, then replace the name servers at your registrar with the four listed in the zone's **Name servers** panel. Netlify DNS serves the apex through Netlify's CDN too and adds a wildcard certificate for your deploys ([Set up Netlify DNS](https://docs.netlify.com/manage/domains/set-up-netlify-dns/), checked 2026-12-03). In a SaaS app your customers keep their own DNS, so the adapter returns external DNS records for them to add.
 
 ### Does Netlify add www automatically for an apex domain?
 
