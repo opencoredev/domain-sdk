@@ -1,6 +1,6 @@
 ---
 title: createSubdomainClient
-description: "createSubdomainClient reference: give each tenant a subdomain such as acme.mydomain.com under one parent domain, with label checks, reserved labels and wildcard provisioning."
+description: "createSubdomainClient API reference for tenant subdomains: label validation, reserved labels, per-tenant domain operations, wildcard support and error codes."
 ---
 
 ```ts title="Signature"
@@ -11,9 +11,9 @@ createSubdomainClient(options: {
 }): SubdomainClient
 ```
 
-`createSubdomainClient` manages tenant subdomains such as `acme.mydomain.com` under one parent domain your application owns. Import it from `@opencoredev/domain-sdk` and pass a [`createDomainClient`](./create-domain-client.mdx) client for the platform that serves tenant traffic. Its lifecycle methods take a tenant label (`acme`) rather than a full hostname, check it, and call the domain client with `acme.mydomain.com`. It is server-side only: it throws `INVALID_CONFIGURATION` in a browser, or when `domainClient` or `baseDomain` is missing. Like the domain client, it keeps no state.
+`createSubdomainClient` manages tenant subdomains such as `acme.mydomain.com` under one parent domain your application owns. Import it from `@opencoredev/domain-sdk` and pass a [`createDomainClient`](./create-domain-client.mdx) client for the platform that serves tenant traffic. Its per-tenant lifecycle methods take a tenant label (`acme`) rather than a full hostname, check it, and call the domain client with `acme.mydomain.com`. It is server-side only: it throws `INVALID_CONFIGURATION` in a browser, or when `domainClient` or `baseDomain` is missing. Like the domain client, it keeps no state.
 
-The wildcard methods need a provider that supports wildcard domains through Domain SDK: Vercel, Render and bunny.net. On Railway, Cloudflare for SaaS, Netlify and the in-memory testing adapter, `supportsWildcard` is `false` and every wildcard method rejects with `UNSUPPORTED_OPERATION`, so attach one hostname per tenant with `add(label)` instead.
+The wildcard methods need a provider whose `capabilities.wildcardDomains` is `true`. Among the built-in adapters, that is Vercel, Render and bunny.net. On Railway, Cloudflare for SaaS, Netlify and the in-memory testing adapter, `supportsWildcard` is `false` and every wildcard method rejects with `UNSUPPORTED_OPERATION`, so attach one hostname per tenant with `add(label)` instead.
 
 | Member                                               | Returns   | Behavior                                                                                           |
 | ---------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------- |
