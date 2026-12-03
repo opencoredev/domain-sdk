@@ -12,9 +12,9 @@ createDomainClient(options: {
 }): DomainClient
 ```
 
-`createDomainClient` is the entry point for customer custom domains: import it from `@opencoredev/domain-sdk`, pass one provider adapter such as `vercel()` from `@opencoredev/domain-sdk/vercel`, and use the returned client to add, verify, refresh and remove hostnames. It is server-side only: it throws `INVALID_CONFIGURATION` in a browser, or when `provider` is missing. The client keeps no state or cache, so create it once per process and share it.
+`createDomainClient` is the entry point for customer custom domains: import it from `@opencoredev/domain-sdk`, pass one provider adapter such as `vercel({ token, projectId })` from `@opencoredev/domain-sdk/vercel`, and use the returned client to add, verify, refresh and remove hostnames. It is server-side only: it throws `INVALID_CONFIGURATION` in a browser, or when `provider` is missing. The client keeps no state or cache, so create it once per process and share it.
 
-`retry` covers rate limits and transient provider errors. The defaults are 3 attempts in total, a 250 ms backoff base and a 10,000 ms cap on any single wait, including a provider's `Retry-After`. Pass `{ maxAttempts: 1 }` to turn retries off.
+`retry` controls automatic retries of each operation after a rate limit, an HTTP 502, 503 or 504, or a network failure. The defaults are 3 attempts in total, a 250 ms backoff base and a 10,000 ms cap on any single wait, including a provider's `Retry-After`. Pass `{ maxAttempts: 1 }` to turn them off. [`waitUntilActive()`](./wait-until-active.mdx) polls on its own schedule and handles `Retry-After` separately.
 
 The returned client exposes stable provider ID and capability metadata. Logger methods receive operational messages and sanitized context; hostnames may appear because they are operational identifiers. The SDK never logs credentials.
 
