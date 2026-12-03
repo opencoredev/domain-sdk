@@ -1,6 +1,6 @@
 ---
 title: "Netlify custom domain DNS records: CNAME, ALIAS, 75.2.60.5"
-description: "Netlify custom domain DNS on an external provider: apex ALIAS to apex-loadbalancer.netlify.com or A 75.2.60.5; subdomains CNAME to your site's .netlify.app name. Netlify DNS, SSL, API."
+description: "Netlify custom domain DNS on an external provider, standard sites: apex ALIAS to apex-loadbalancer.netlify.com or A 75.2.60.5; subdomains CNAME to your .netlify.app name. Netlify DNS, SSL."
 ---
 
 To add a custom domain to a Netlify site by hand, open **Domain management > Production domains**, add the domain (a second one becomes a domain alias), then create the DNS record Netlify shows under **Pending DNS verification** at your DNS provider. Netlify provisions a Let's Encrypt certificate once DNS points to it. To do the same from code, this adapter adds each customer hostname as a domain alias through the Netlify API and returns the record to show your customer.
@@ -65,7 +65,7 @@ Netlify can only issue the certificate after the domain's DNS records point to N
 
 ### Should I use Netlify DNS or keep my external DNS provider?
 
-Either works. With external DNS you keep your current provider and add the records in the table above, which Netlify shows under **Domain management > Production domains > Pending DNS verification**. To move a whole domain to Netlify DNS, copy any existing records, such as `MX` for email, into the Netlify DNS zone first, then replace the name servers at your registrar with the four listed in the zone's **Name servers** panel. You can also [delegate just a subdomain](https://docs.netlify.com/manage/domains/configure-domains/delegate-a-standalone-subdomain/) and leave the apex where it is. Netlify DNS serves the apex through Netlify's CDN too and adds a wildcard certificate for your deploys ([Set up Netlify DNS](https://docs.netlify.com/manage/domains/set-up-netlify-dns/), checked 2026-12-03). In a SaaS app your customers keep their own DNS, so the adapter returns external DNS records for them to add.
+Either works. With external DNS you keep your current provider and add the records in the table above, which Netlify shows under **Domain management > Production domains > Pending DNS verification**. To move a whole domain to Netlify DNS, copy any existing records, such as `MX` for email, into the Netlify DNS zone first, disable DNSSEC at your registrar or current DNS host (Netlify DNS doesn't support it, so keep external DNS if you need DNSSEC), then replace the name servers at your registrar with the four listed in the zone's **Name servers** panel. You can also [delegate just a subdomain](https://docs.netlify.com/manage/domains/configure-domains/delegate-a-standalone-subdomain/) and leave the apex where it is. Netlify DNS serves the apex through Netlify's CDN too and adds a wildcard certificate for your deploys ([Set up Netlify DNS](https://docs.netlify.com/manage/domains/set-up-netlify-dns/) and [troubleshooting tips](https://docs.netlify.com/manage/domains/troubleshooting-tips/), checked 2026-12-03). In a SaaS app your customers keep their own DNS, so the adapter returns external DNS records for them to add.
 
 ### Does Netlify add www automatically for an apex domain?
 
