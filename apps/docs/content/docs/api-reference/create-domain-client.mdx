@@ -1,6 +1,6 @@
 ---
 title: createDomainClient
-description: Create a stateless client from a provider and optional silent-by-default logger.
+description: "createDomainClient reference: create the server-side Domain SDK client from one provider adapter, with logger, retry and onOperation options."
 ---
 
 ```ts title="Signature"
@@ -11,6 +11,10 @@ createDomainClient(options: {
   onOperation?(event: DomainOperationEvent): void;
 }): DomainClient
 ```
+
+`createDomainClient` is the entry point for customer custom domains: import it from `@opencoredev/domain-sdk`, pass one provider adapter such as `vercel({ token, projectId })` from `@opencoredev/domain-sdk/vercel`, and use the returned client to add, refresh and remove hostnames, and to verify them on providers that support explicit verification (others, such as Netlify and Railway, reject `verify()` with `UNSUPPORTED_OPERATION`). It is server-side only: it throws `INVALID_CONFIGURATION` in a browser, or when `provider` is missing. The client keeps no state or cache, so create it once per process and share it.
+
+`retry` controls automatic retries of each operation after a rate limit, an HTTP 502, 503 or 504, or a network failure. The defaults are 3 attempts in total, a 250 ms backoff base and a 10,000 ms cap on any single wait, including a provider's `Retry-After`. Pass `{ maxAttempts: 1 }` to turn them off. [`waitUntilActive()`](./wait-until-active.mdx) polls on its own schedule and handles `Retry-After` separately.
 
 The returned client exposes stable provider ID and capability metadata. Logger methods receive operational messages and sanitized context; hostnames may appear because they are operational identifiers. The SDK never logs credentials.
 
