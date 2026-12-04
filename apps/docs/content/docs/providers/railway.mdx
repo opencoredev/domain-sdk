@@ -55,7 +55,7 @@ Official references: [Public API](https://docs.railway.com/integrations/api), [m
 1. Open the service, then **Settings → Networking → Public Networking**, and click **+ Custom Domain**.
 2. Enter the hostname and pick the port that should receive its traffic.
 3. At your DNS provider, create both records Railway shows: the `CNAME` to the service's `up.railway.app` target and the `TXT` ownership record. For a root domain, use CNAME flattening or an `ALIAS` record instead of a plain `CNAME`. A wildcard also needs an `_acme-challenge` `CNAME`, as the records table above shows.
-4. Wait for the check mark. Railway then issues the certificate on its own, usually within an hour, though DNS changes can take up to 72 hours to propagate.
+4. Wait for the check mark. Railway then issues the certificate on its own, usually within an hour of the DNS update, though DNS changes can take up to 72 hours to propagate. Behind Cloudflare's proxy it may not be able to issue one (see the Cloudflare question below).
 
 From code, `domains.add("app.customer.com")` on a client built with the adapter above does steps 1 and 2 (set `targetPort` in the adapter options to choose the port when the domain is created) and returns both records in `domain.records`, so your app can show them to the customer.
 
