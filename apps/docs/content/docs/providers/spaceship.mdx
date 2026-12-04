@@ -71,7 +71,7 @@ Sign in to Spaceship, open [API Manager](https://www.spaceship.com/application/a
 
 ### Which permissions does a Spaceship API key need for DNS records?
 
-`dnsrecords:read` to list records and `dnsrecords:write` to save or delete them. Add `domains:read` only if you call `getZone()`, which reads the domain-details endpoint to check whether the domain uses Spaceship's basic nameservers. The adapter needs no billing, contact, or transfer permissions.
+`dnsrecords:read` to list records and `dnsrecords:write` to save or delete them. The adapter lists the zone before every save or delete, so a key used for writes needs both. Add `domains:read` only if you call `getZone()`, which reads the domain-details endpoint to check whether the domain uses Spaceship's basic nameservers. The adapter needs no billing, contact, or transfer permissions.
 
 ### What are the Spaceship DNS API rate limits?
 
@@ -79,4 +79,4 @@ Listing records allows 300 requests per user every 300 seconds. Saving and delet
 
 ### Can I register domains with the Spaceship API?
 
-Spaceship's API has domain registration, renewal, and availability endpoints, but Domain SDK doesn't use them. It doesn't buy, register, or look up domains. The `spaceship` adapter only reads and writes DNS records for domains already in your Spaceship account.
+Spaceship's API has domain registration, renewal, and availability endpoints, but Domain SDK doesn't use them. It doesn't buy, register, or look up domains. The `spaceship` adapter manages DNS records and reads nameserver settings for domains already in your Spaceship account.
