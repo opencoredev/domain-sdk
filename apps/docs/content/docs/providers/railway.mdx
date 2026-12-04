@@ -61,7 +61,7 @@ From code, `domains.add("app.customer.com")` on a client built with the adapter 
 
 ### How are custom domains and SSL certificates handled by Railway?
 
-Once the `CNAME` and `TXT` records are in place, Railway verifies ownership and issues a Let's Encrypt certificate (ECDSA, valid 90 days) within about an hour. It renews the certificate automatically when 30 days remain. Railway doesn't accept certificates you upload yourself. In the adapter, the domain becomes `active` once every routing record is valid and Railway reports the certificate as `ISSUED`.
+Once the records Railway shows are in place (for a wildcard, that includes the `_acme-challenge` `CNAME`), Railway verifies ownership and issues a Let's Encrypt certificate (ECDSA, valid 90 days), usually within an hour. Behind Cloudflare's proxy it may not be able to issue one; see the Cloudflare question below. It renews the certificate automatically when 30 days remain. Railway doesn't accept certificates you upload yourself. In the adapter, the domain becomes `active` once every routing record is valid and Railway reports the certificate as `ISSUED`.
 
 ### Why does my Railway custom domain return a 404?
 

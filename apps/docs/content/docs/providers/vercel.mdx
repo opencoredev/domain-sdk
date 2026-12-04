@@ -55,7 +55,7 @@ Official references: [project domains](https://vercel.com/docs/rest-api/projects
 
 Add the apex, like `customer.com`, in your project's **Settings > Domains**, then create an `A` record at the apex with the IP Vercel shows there. Vercel also prompts you to add `www` and redirect between the two. If you'd rather not manage records yourself, switch the domain's nameservers to Vercel's instead; copy your existing records, including `MX`, to Vercel first.
 
-Use the `A` value shown for that domain, not one from another project. Many projects show `76.76.21.21`, and newer projects can show an address such as `216.198.79.1`; both are anycast IPs, so traffic still goes to the nearest Vercel region. The adapter returns the recommended value from Vercel's configuration endpoint as an `A` record with `purpose: "routing"`, so show your customer that value instead of a hard-coded IP.
+Many projects show `76.76.21.21`, and newer projects can show an address such as `216.198.79.1`; both are anycast IPs, so traffic still goes to the nearest Vercel region. The adapter returns the recommended value from Vercel's configuration endpoint as an `A` record with `purpose: "routing"`, so show your customer that value instead of a hard-coded IP.
 
 ### How many custom domains can a Vercel project have?
 
