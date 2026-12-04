@@ -1,6 +1,6 @@
 ---
-title: "Spaceship API: DNS records from TypeScript"
-description: "Write DNS records with the Spaceship API from TypeScript: API key and secret headers, dnsrecords permissions, save and delete calls, rate limits, and the SDK adapter."
+title: "Spaceship API: API key, DNS records, and rate limits"
+description: "Create a Spaceship API key and secret, enable the dnsrecords permissions, and list, save, and delete DNS records through the Spaceship API from TypeScript."
 ---
 
 Spaceship's public API manages a domain's DNS records with three calls on `/dns/records/{domain}`, under the base URL `https://spaceship.dev/api/v1`: `GET` lists records a page at a time (`take` and `skip`), `PUT` saves up to 500 records in one request, and `DELETE` removes the records you name. Every request carries an `X-API-Key` and an `X-API-Secret` header, both created in Spaceship's API Manager. Reads need the `dnsrecords:read` permission and writes need `dnsrecords:write`. Saves and deletes are each limited to 300 requests per user, per domain, every 300 seconds.
@@ -62,3 +62,21 @@ Lists are fetched in pages of 100 records. Saves merge only the supplied records
 HTTP 429 errors report `RATE_LIMITED`, are retryable, and include `retryAfter` when Spaceship sends a `Retry-After` header. Network and server failures are retryable `PROVIDER_UNAVAILABLE` errors. A save rejected with HTTP 422 maps to `DOMAIN_CONFLICT` when Spaceship's message reports a conflict. Other HTTP 422 responses, such as an invalid address, map to `INVALID_CONFIGURATION`.
 
 Official reference: [Spaceship API documentation](https://docs.spaceship.dev/).
+
+## Common questions
+
+### How do I get a Spaceship API key?
+
+Sign in to Spaceship, open [API Manager](https://www.spaceship.com/application/api-manager/), and click **New API key**. Pick the permissions the key needs, then copy the key and its secret. Send them as the `X-API-Key` and `X-API-Secret` headers on every request, or pass them to the adapter as `apiKey` and `apiSecret`. The new key appears on the API Manager page once it is set up.
+
+### Which permissions does a Spaceship API key need for DNS records?
+
+`dnsrecords:read` to list records and `dnsrecords:write` to save or delete them. Add `domains:read` only if you call `getZone()`, which reads the domain-details endpoint to check whether the domain uses Spaceship's basic nameservers. The adapter needs no billing, contact, or transfer permissions.
+
+### What are the Spaceship DNS API rate limits?
+
+Listing records allows 300 requests per user every 300 seconds. Saving and deleting each allow 300 requests per user, per domain, every 300 seconds. The domain-details endpoint behind `getZone()` allows 5 requests per domain every 300 seconds. A request over the limit returns HTTP 429, which the adapter reports as a retryable `RATE_LIMITED` error.
+
+### Can I register domains with the Spaceship API?
+
+Spaceship's API has domain registration, renewal, and availability endpoints, but Domain SDK doesn't use them. It doesn't buy, register, or look up domains. The `spaceship` adapter only reads and writes DNS records for domains already in your Spaceship account.
