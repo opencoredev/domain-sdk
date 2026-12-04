@@ -1,6 +1,6 @@
 ---
 title: "Railway domains: add a custom domain, DNS records, and SSL"
-description: "Add a custom domain to a Railway service: a CNAME to your up.railway.app target plus the TXT ownership record (without it you get a 404), automatic SSL, root domain options, and plan limits."
+description: "Add a custom domain to a Railway service: a CNAME to your up.railway.app target, the TXT ownership record (or you get a 404), automatic SSL, and plan limits."
 ---
 
 How does Railway handle custom domains and SSL certificates? You add the domain to a service under **Settings → Networking → Public Networking → + Custom Domain**, then create the CNAME and the TXT verification record Railway shows at your DNS provider. Without the TXT record, requests return a 404 even after the CNAME resolves. Once DNS is in place, Railway issues a Let's Encrypt certificate automatically, usually within an hour, and renews it when 30 days of its 90-day validity remain. Root domains need CNAME flattening or an ALIAS record at the DNS provider, because Railway doesn't publish a static IP for an `A` record.
@@ -54,14 +54,14 @@ Official references: [Public API](https://docs.railway.com/integrations/api), [m
 
 1. Open the service, then **Settings → Networking → Public Networking**, and click **+ Custom Domain**.
 2. Enter the hostname and pick the port that should receive its traffic.
-3. At your DNS provider, create both records Railway shows: the `CNAME` to the service's `up.railway.app` target and the `TXT` ownership record. For a root domain, use CNAME flattening or an `ALIAS` record instead of a plain `CNAME`.
+3. At your DNS provider, create both records Railway shows: the `CNAME` to the service's `up.railway.app` target and the `TXT` ownership record. For a root domain, use CNAME flattening or an `ALIAS` record instead of a plain `CNAME`. A wildcard also needs an `_acme-challenge` `CNAME`, as the records table above shows.
 4. Wait for the check mark. Railway then issues the certificate on its own, usually within an hour, though DNS changes can take up to 72 hours to propagate.
 
-From code, `domains.add("app.customer.com")` on a client built with the adapter above does steps 1 and 2 (set `targetPort` in the adapter options to choose the port) and returns both records in `domain.records`, so your app can show them to the customer.
+From code, `domains.add("app.customer.com")` on a client built with the adapter above does steps 1 and 2 (set `targetPort` in the adapter options to choose the port when the domain is created) and returns both records in `domain.records`, so your app can show them to the customer.
 
 ### How are custom domains and SSL certificates handled by Railway?
 
-You attach the domain to one service, add the `CNAME` and `TXT` records Railway shows, and Railway verifies ownership and issues a Let's Encrypt certificate (ECDSA, valid 90 days) within about an hour of DNS being in place. It renews the certificate automatically when 30 days remain. Railway doesn't accept certificates you upload yourself. In the adapter, the domain becomes `active` once every routing record is valid and Railway reports the certificate as `ISSUED`.
+Once the `CNAME` and `TXT` records are in place, Railway verifies ownership and issues a Let's Encrypt certificate (ECDSA, valid 90 days) within about an hour. It renews the certificate automatically when 30 days remain. Railway doesn't accept certificates you upload yourself. In the adapter, the domain becomes `active` once every routing record is valid and Railway reports the certificate as `ISSUED`.
 
 ### Why does my Railway custom domain return a 404?
 
