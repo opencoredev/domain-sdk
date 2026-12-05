@@ -5,7 +5,7 @@ import { json, mockFetch } from "../helpers/fetch";
 
 function setup(
   initialAliases = ["existing.customer.com"],
-  certificateDomains = ["existing.customer.com"],
+  certificateDomains: unknown[] = ["existing.customer.com"],
   certificateState = "issued",
 ) {
   let aliases = [...initialAliases];
@@ -246,5 +246,16 @@ describe("Netlify adapter", () => {
     expect(emptyLabel?.certificate.status).toBe("pending");
     expect(emptyLabel?.status).toBe("pending_dns");
     expect(validLabel?.certificate.status).toBe("active");
+  });
+
+  test("rejects non-string certificate domains with REQUEST_FAILED", async () => {
+    const mock = setup(["app.customer.com"], [null]);
+    const client = createDomainClient({
+      provider: netlify({ accessToken: "token", siteId: "site_123", fetch: mock.fetch }),
+    });
+    await expect(client.get("app.customer.com")).rejects.toMatchObject({
+      code: "REQUEST_FAILED",
+      provider: "netlify",
+    });
   });
 });

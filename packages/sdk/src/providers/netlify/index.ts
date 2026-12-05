@@ -137,7 +137,9 @@ export function netlify(options: NetlifyOptions): NetlifyProvider {
       });
     if (
       certificate &&
-      (typeof certificate.state !== "string" || !Array.isArray(certificate.domains))
+      (typeof certificate.state !== "string" ||
+        !Array.isArray(certificate.domains) ||
+        certificate.domains.some((domain) => typeof domain !== "string"))
     )
       throw new DomainSdkError("REQUEST_FAILED", "Netlify returned an invalid TLS response.", {
         provider: "netlify",
