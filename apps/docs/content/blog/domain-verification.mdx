@@ -1,36 +1,36 @@
 ---
 title: "Domain verification with TXT records: how SaaS apps verify customer domains"
-description: "Verify that a customer owns their custom domain with a DNS TXT record: the token, the DNS check, re-verification, and the TXT records Vercel, Cloudflare and Railway need."
+description: "Verify that a customer owns their custom domain with a DNS TXT record: the token, the Node.js check, re-verification, and the TXT records Vercel, Cloudflare, and Railway require."
 date: 2026-11-08
 type: blog
 ---
 
-**Domain verification** is how an app confirms that the person who typed `app.customer.com` into a settings page actually controls that domain. The usual method is a DNS TXT record: you generate a random token, the customer publishes it at a name under their domain, and your server looks it up. Only someone who can edit the domain's DNS can make the lookup succeed.
+To verify domain ownership with a TXT record in a multi-tenant SaaS app, generate a random per-tenant token, ask the customer to publish it at a prefixed subdomain such as `_yourapp-challenge.app.customer.com`, and verify the exact value against public DNS resolvers before attaching the hostname to your host.
 
-Google Workspace, Microsoft 365 and Meta all verify domains this way, and most guides you'll find explain their dashboards. This post is about the other side: you run a multi-tenant SaaS app, customers bring their own domains, and you need to verify them in code. It covers:
+- **Why a platform check is not enough.** Your hosting provider verifies that a domain points at your account, not which tenant owns it.
+- **Keep TXT off the CNAME hostname.** Put the challenge on a prefixed label so it never conflicts with the customer routing CNAME.
+- **Pair your check with provider records.** Once your lookup passes, attach the domain through Domain SDK [hosted domain provider adapters](/docs/providers) and render the required DNS instructions with [copy-ready DNS setup components](/docs/components).
 
-1. Why a SaaS app needs its own ownership check even when the hosting platform verifies the domain too.
-2. A TXT verification flow you can build in an afternoon, with TypeScript.
-3. The ownership records Vercel, Cloudflare for SaaS, Railway, Render, Netlify and bunny.net ask for, as of 2026-11-08, and how [Domain SDK](/docs) reports them.
+Most guides on domain verification explain how to paste a TXT record into Google Workspace, Microsoft 365, or Meta. This guide covers the app builder side: issuing your own TXT challenge in TypeScript, checking it cleanly with `node:dns`, and handling the ownership records that Vercel, Cloudflare for SaaS, Railway, Render, Netlify, and bunny.net require, checked 2026-12-05.
 
 ## Why the platform's check isn't enough
 
-When you attach a customer's hostname to Vercel, Cloudflare for SaaS or Railway, the platform runs its own check before it serves traffic or issues a certificate. That check answers one question: does someone who controls this domain want it pointed at **your account**? It doesn't know which of **your tenants** asked for it.
+When you attach a customer hostname to Vercel, Cloudflare for SaaS, or Railway, the platform runs its own check before serving traffic or issuing a certificate. That check confirms someone who controls the domain pointed it at **your account**. It does not know which of **your tenants** asked for it.
 
-Here is the gap. Customer B already points `shop.bigco.com` at your app with a CNAME, and it works. Tenant A, who has nothing to do with BigCo, opens their settings page and adds `shop.bigco.com`. The routing record is valid, the platform is satisfied, and if your app maps hostnames to tenants on a first-come or last-write basis, BigCo's visitors could land in tenant A's workspace.
+Picture this gap. Customer B already points `shop.bigco.com` at your app with a CNAME, and it works. Tenant A, who has nothing to do with BigCo, opens their settings page and adds `shop.bigco.com`. The routing record already resolves, the platform is satisfied, and if your app maps hostnames to tenants on a first-come or last-write basis, BigCo visitors could land in tenant A's workspace.
 
-A DNS record that already routes to you proves nothing about who is asking. A fresh token that you issued to tenant A, published in BigCo's DNS, does. That's why the [tenant security guide](/docs/guides/tenant-security) says never to treat current DNS resolution as ownership proof. Keep your own check for "which tenant owns this hostname", and let the platform's check gate traffic and certificates.
+A DNS record that already routes to you proves nothing about who is asking. A fresh token that you issued to tenant A, published in BigCo's DNS, does. That is why the [tenant security guide](/docs/guides/tenant-security) says never to treat current DNS resolution as ownership proof. Run your own TXT check to decide which tenant owns the hostname, and let the platform check gate traffic and TLS certificates.
 
-## The TXT verification flow
+## How do you verify domain ownership with a TXT record? [#the-txt-verification-flow]
 
-The flow has four steps, and each one has a detail that matters.
+Issue a random 128-bit token per tenant and hostname, publish it at a prefixed TXT record name, verify the exact string against public DNS resolvers, and re-check it before any reassignment.
 
-1. **Issue a token per tenant and hostname.** Generate at least 128 random bits with a cryptographic RNG and store it with the tenant ID, the normalized hostname and a created date. Never derive it from the hostname or tenant ID, which an attacker could compute.
-2. **Show one record.** Use a name under the customer's hostname with a prefix that belongs to you, such as `_yourapp-challenge.app.customer.com`, and a value with a recognizable prefix, such as `yourapp-verify=7f3c…`. For a wildcard such as `*.customer.com`, verify the base domain (`_yourapp-challenge.customer.com`), because a `*` label can't sit in the middle of a record name. A prefixed name keeps the record out of the way of the customer's own records and works when `app.customer.com` is itself a CNAME, because a CNAME can't share its name with a TXT record.
-3. **Check from public resolvers.** Look the name up and compare every TXT value exactly. Use public resolvers rather than the machine's default, so a stale corporate cache or split-horizon DNS doesn't decide the result. If the first lookup fails, remember that resolvers cache the negative answer too, for up to the smaller of the zone's SOA record TTL and its SOA minimum field ([RFC 2308](https://www.rfc-editor.org/rfc/rfc2308#section-5)), so polling every few seconds can keep returning the cached miss.
-4. **Mark it verified, then keep checking.** Record when the check passed. Re-check on a schedule, for example daily, and before you reassign a hostname or let a second tenant claim it. If the record disappears for a sustained period, ask the customer to restore it before you treat the domain as abandoned.
+1. **Issue a token per tenant and hostname.** Generate at least 128 random bits with a cryptographic RNG and store it with the tenant ID, the normalized hostname, and a creation timestamp. Never derive the token from the hostname or tenant ID, because an attacker could compute it.
+2. **Show one prefixed TXT record.** Use a label under the customer hostname with a prefix unique to your app, such as `_yourapp-challenge.app.customer.com`, and a value like `yourapp-verify=7f3c...`. For a wildcard like `*.customer.com`, verify the base domain at `_yourapp-challenge.customer.com` because a `*` label cannot sit in the middle of a record name. A prefixed name also works alongside a routing CNAME on `app.customer.com`, since DNS forbids a CNAME and TXT record at the same name.
+3. **Verify from public resolvers.** Look up the TXT records through public resolvers instead of the host machine default so a stale local cache or split-horizon zone does not skew the answer. Remember that resolvers cache missing lookups too, up to the smaller of the zone SOA TTL and SOA minimum field ([RFC 2308](https://www.rfc-editor.org/rfc/rfc2308#section-5)), so polling every few seconds can keep returning a cached miss.
+4. **Record the pass and re-check on a schedule.** Store the verified timestamp, re-check periodically such as once a day, and re-verify before transferring a hostname to another tenant. If the record disappears for a sustained period, warn the customer to restore it before treating the domain as abandoned.
 
-The check itself is a few lines with `node:dns`:
+The check itself takes a few lines with `node:dns`:
 
 ```ts title="lib/domain-verification.ts"
 import { randomBytes } from "node:crypto";
@@ -50,7 +50,7 @@ export function challengeName(hostname: string): string {
   return `_yourapp-challenge.${hostname.replace(/^\*\./, "")}`;
 }
 
-/** True when the customer's DNS publishes exactly this token. */
+/** True when the customer DNS publishes exactly this token. */
 export async function hasVerificationToken(hostname: string, token: string): Promise<boolean> {
   try {
     const records = await resolver.resolveTxt(challengeName(hostname));
@@ -64,43 +64,43 @@ export async function hasVerificationToken(hostname: string, token: string): Pro
 }
 ```
 
-Two details in that sample are easy to get wrong. `resolveTxt` returns each record as an array of strings, because DNS stores TXT values in chunks of up to 255 bytes, so join the chunks before comparing. And a lookup that times out is not a failed verification: treat `ENOTFOUND` and `ENODATA` as "not there yet", and anything else as a retry.
+Two details in that sample are easy to get wrong. `resolveTxt` returns each record as an array of strings because DNS splits TXT values into chunks of up to 255 bytes, so join the chunks before comparing. And a lookup timeout is not a failed verification: treat `ENOTFOUND` and `ENODATA` as "not published yet", and treat any other error as a retry.
 
-`node:dns` runs on Node and Bun. Cloudflare Workers supports it with Node.js compatibility on, resolving over DNS over HTTPS through 1.1.1.1 ([Workers `node:dns`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/dns/), checked 2026-11-08), so test the `Resolver` options there rather than assuming they carry over. Vercel's Edge runtime has no DNS module: run the check from a Node.js function or a queue worker, or query a DNS-over-HTTPS endpoint with `fetch`.
+`node:dns` runs on Node.js 20+ and Bun. Cloudflare Workers supports it with Node.js compatibility enabled, resolving over DNS over HTTPS through `1.1.1.1` ([Workers `node:dns`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/dns/), checked 2026-12-05), so test `Resolver` options there rather than assuming identical behavior. Vercel Edge runtime has no DNS module: run the check from a Node.js function or background worker, or query a DNS-over-HTTPS endpoint with `fetch`.
 
 ### What to show the customer
 
-Customers copy records into a dashboard they rarely use, so show exactly what each field needs:
+Customers copy records into DNS dashboards they rarely open, so display each field explicitly:
 
-| Field | Value                                                                                                                          |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Type  | `TXT`                                                                                                                          |
-| Name  | `_yourapp-challenge.app` (most DNS dashboards append the domain; show the full name `_yourapp-challenge.app.customer.com` too) |
-| Value | `yourapp-verify=7f3c…` (the full token)                                                                                        |
-| TTL   | Default or 300 seconds                                                                                                         |
+| Field | Value                                                                                                                        |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Type  | `TXT`                                                                                                                        |
+| Name  | `_yourapp-challenge.app` (most DNS dashboards append the zone; show the full name `_yourapp-challenge.app.customer.com` too) |
+| Value | `yourapp-verify=7f3c...` (the full token)                                                                                    |
+| TTL   | Default or 300 seconds                                                                                                       |
 
-Add a "Check now" button that runs the lookup, and say what happened: found, not found yet, or "we couldn't reach DNS, try again". A spinner with no result is how support tickets start.
+Add a "Check now" button that runs the lookup and prints a concrete outcome: verified, record not found yet, or DNS lookup failed so try again. An endless spinner without a reason generates support tickets.
 
 ## Combine it with the platform's ownership records
 
-Once your own check passes, attach the hostname to your hosting platform. Some platforms then ask for an ownership record of their own, and the names differ:
+Once your own check passes, attach the hostname to your hosting platform. Platforms differ on whether they require an ownership record of their own:
 
-| Platform            | Ownership record the platform asks for                                                                                                                                        | When                                                                                  | Domain SDK `verify()`              |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------- |
-| Vercel              | `TXT` at `_vercel.<apex>`, for example `_vercel.customer.com`. Several hostnames on one apex each get their own value, and removing and re-adding a domain issues a new value | When the domain is already in use by another Vercel account or team                   | Yes (Vercel's verify endpoint)     |
-| Cloudflare for SaaS | `TXT` at `_cf-custom-hostname.<hostname>` from the custom hostname's `ownership_verification`, or an HTTP token instead                                                       | With pre-validation. Real-time validation uses the routing CNAME instead and skips it | No (status comes from `refresh()`) |
-| Railway             | `TXT` at `_railway-verify.<hostname>`, alongside the CNAME                                                                                                                    | Always. Railway returns 404 on the domain until both records are in place             | No (status comes from `refresh()`) |
-| Render              | No extra record for ordinary domains: Render verifies from the routing record. Wildcards add a `CNAME` at `_cf-custom-hostname`                                               | Wildcards only                                                                        | Yes (Render's verify endpoint)     |
-| Netlify             | None exposed per alias. An issued certificate covering the alias is the strongest signal                                                                                      | Never                                                                                 | No                                 |
-| bunny.net           | None. `verify()` requests the certificate, which only issues once the routing record resolves to the pull zone                                                                | Never                                                                                 | Yes (requests the certificate)     |
+| Platform            | Ownership record the platform asks for                                                                                                                                                                      | When required                                                                         | Domain SDK `verify()`              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------- |
+| Vercel              | `TXT` at `_vercel.<apex>`, such as `_vercel.customer.com`. Multiple hostnames on one apex each receive their own value, and removing then re-adding issues a new value                                      | When the domain is already in use by another Vercel account or team                   | Yes (Vercel verify endpoint)       |
+| Cloudflare for SaaS | `TXT` at `_cf-custom-hostname.<hostname>` from the custom hostname `ownership_verification`, or an HTTP token instead                                                                                       | With pre-validation. Real-time validation uses the routing CNAME instead and skips it | No (status comes from `refresh()`) |
+| Railway             | `TXT` at `_railway-verify.<hostname>` alongside the routing CNAME for standard hostnames. Wildcard domains also require an `_acme-challenge` CNAME for TLS validation                                       | Always. Railway returns 404 on the domain until verification completes                | No (status comes from `refresh()`) |
+| Render              | No extra record for standard domains: Render verifies from the routing record. Wildcards add a `CNAME` at `_cf-custom-hostname.<base>` for ownership and `_acme-challenge.<base>` for TLS                   | Wildcards only                                                                        | Yes (Render verify endpoint)       |
+| Netlify             | None exposed per alias. An issued certificate covering the alias is the strongest signal                                                                                                                    | Never                                                                                 | No                                 |
+| bunny.net           | None in the Domain SDK adapter: `verify()` requests bunny.net's free certificate after routing resolves. Separately, bunny.net supports pre-issuing a certificate with a DNS TXT challenge during migration | Never via Domain SDK adapter; optional via bunny.net migration flow                   | Yes (requests the certificate)     |
 
-Sources, checked 2026-11-08: [Vercel: verify domain access](https://vercel.com/docs/domains/working-with-domains/add-a-domain#verify-domain-access), [Cloudflare for SaaS pre-validation](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/domain-support/hostname-validation/pre-validation/) and [real-time validation](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/domain-support/hostname-validation/realtime-validation/), [Railway: working with domains](https://docs.railway.com/networking/domains/working-with-domains), and Domain SDK's [ownership verification](/docs/concepts/ownership-verification) notes for Render, Netlify and bunny.net.
+Sources, checked 2026-12-05: [Vercel: verify domain access](https://vercel.com/docs/domains/working-with-domains/add-a-domain#verify-domain-access), [Cloudflare for SaaS pre-validation](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/domain-support/hostname-validation/pre-validation/) and [real-time validation](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/domain-support/hostname-validation/realtime-validation/), [Railway: working with domains](https://docs.railway.com/networking/domains/working-with-domains) and [wildcard domains](https://docs.railway.com/networking/domains/working-with-domains#wildcard-domains), [Render: custom domains](https://render.com/docs/custom-domains#wildcard-domains), [Netlify: HTTPS and SSL](https://docs.netlify.com/manage/domains/secure-domains-with-https/https-ssl/), and [bunny.net SSL setup](https://bunny.net/docs/cdn/ssl-setup) and [certificate pre-issuance migration](https://bunny.net/docs/cdn/seamless-migration).
 
-Cloudflare notes two more rules for pre-validation: it doesn't work for Orange-to-Orange hostnames (the customer's zone is already on Cloudflare), and the customer can delete the `_cf-custom-hostname` TXT record once the hostname is active. Railway is the opposite case: its `TXT` record is required before any traffic routes, so show it next to the CNAME from the first screen.
+Cloudflare notes two extra rules for pre-validation: it does not apply to Orange-to-Orange hostnames where the customer zone is already proxied on Cloudflare, and the customer can remove the `_cf-custom-hostname` TXT record once the hostname becomes active. Railway requires its `_railway-verify` TXT record before routing traffic, so display it next to the CNAME on the first setup screen.
 
 ### Read the platform's records with Domain SDK
 
-Domain SDK doesn't run your own TXT check; that part is yours, as above. What it does is normalize each platform's answer, so you don't have to learn three response shapes. Every record carries a `purpose`, and ownership records have `purpose: "ownership"`, separate from routing and certificate records even when they're all TXT or CNAME:
+Domain SDK does not replace your tenant-level TXT check above. Instead, it normalizes every hosting platform's response so your app reads one consistent shape. Every record carries a `purpose`, and platform ownership challenges use `purpose: "ownership"`, kept separate from routing and certificate records even when all three are TXT or CNAME:
 
 ```ts title="lib/attach-domain.ts"
 import { createDomainClient } from "@opencoredev/domain-sdk";
@@ -119,10 +119,10 @@ const domains = createDomainClient({
 export async function attachVerifiedDomain(hostname: string) {
   const domain = await domains.add(hostname);
 
-  // Everything the customer must add: routing, the platform's ownership TXT, certificate records.
+  // Everything the customer must add: routing, the platform ownership TXT, certificate records.
   const toShow = domain.records.filter((record) => record.required);
 
-  // Just the platform's ownership challenge, e.g. _railway-verify.app.customer.com on Railway.
+  // Just the platform ownership challenge, e.g. _railway-verify.app.customer.com on Railway.
   const ownership = domain.verification.records;
 
   return { status: domain.status, toShow, ownership };
@@ -137,47 +137,47 @@ export async function checkPlatform(hostname: string) {
 }
 ```
 
-To use another provider, replace `railway` with `vercel`, `cloudflareSaaS`, `render`, `netlify` or `bunny`, update the import, and pass that adapter's required options. The code after client setup stays the same; `capabilities.explicitVerification` tells you whether the platform has a verify call to trigger (Vercel, Render and bunny.net) or only reports status (Cloudflare, Railway and Netlify). The [providers overview](/docs/providers) lists each adapter's options.
+To switch platforms, swap `railway` for `vercel`, `cloudflareSaaS`, `render`, `netlify`, or `bunny`, update the import subpath, and pass that adapter's options. The code after client setup stays unchanged: `capabilities.explicitVerification` tells you whether the platform exposes a verify call (Vercel, Render, and bunny.net) or only reports status on refresh (Cloudflare, Railway, and Netlify).
 
-If you control the customer's zone, for example because the tenant connected their Porkbun, Namecheap or Spaceship account, a [DNS adapter](/docs/providers#dns-adapters) can write those records for them with `createDnsClient().applyDomainRecords(domain)`, and refuses to overwrite a conflicting record unless you pass `onConflict: "replace"`.
+If your app holds write access to the customer zone through Porkbun, Namecheap, or Spaceship, pass that adapter to `createDnsClient({ provider })` and call `dns.applyDomainRecords(domain)` from the [registrar DNS adapters](/docs/providers#dns-adapters) to write the records automatically. By default it refuses to overwrite conflicting records unless you pass `onConflict: "replace"`.
 
 ## Mistakes that break verification
 
-- **Asking for the TXT record at the hostname itself** when that hostname is also a CNAME. DNS doesn't allow other records next to a CNAME, so the customer's dashboard rejects it or silently drops one of them. Use a prefixed name.
-- **Reusing one token across tenants or hostnames.** A token should prove one tenant's claim on one hostname. If tenant A's token also verifies tenant B's hostname, you've rebuilt the gap from the start of this post.
-- **Treating "not found" as final after one try.** New records take minutes to show up, longer with high TTLs or a slow DNS host. Retry with backoff for an hour or so before you show an error, and tell the customer which record you looked for.
-- **Comparing loosely.** Trim nothing, lowercase nothing, and don't match substrings. Exact comparison of the joined chunks is the only safe check.
-- **Never re-checking.** Domains change hands. A hostname verified two years ago by a customer who has since sold the domain shouldn't stay attached to their workspace forever.
-- **Mixing up ownership and certificates.** A verified domain can still be waiting on its certificate. Show both states; [Troubleshoot custom domain SSL certificates](/docs/guides/troubleshoot-certificates) covers the certificate side.
+- **Placing the TXT record at the CNAME hostname itself.** DNS does not allow other records next to a CNAME, so the registrar dashboard rejects it or silently drops one record. Always put the TXT token on a prefixed subdomain.
+- **Reusing one token across tenants or hostnames.** Each token must prove one tenant's claim on one hostname. Sharing a token reopens the tenant takeover gap.
+- **Treating "not found" as final after one lookup.** New records take minutes to appear, and negative caching can hide them until the SOA minimum TTL expires. Retry with backoff for an hour before flagging an error, and print the exact record name you queried.
+- **Comparing loosely.** Trim nothing, lowercase nothing, and avoid substring checks. Exact comparison of the joined TXT chunks is the only safe rule.
+- **Skipping re-verification.** Domains expire and change hands. A hostname verified two years ago by a customer who later let it lapse should not stay mapped to their workspace indefinitely.
+- **Mixing up ownership and SSL certificates.** A verified domain can still wait on TLS issuance. Display both states separately; our [SSL certificate status and troubleshooting guide](/docs/guides/troubleshoot-certificates) covers certificate checks.
 
-## Common questions
+## FAQ [#common-questions]
 
 ### What is domain verification?
 
-Domain verification proves that whoever asked to use a domain controls it. The common method is a DNS TXT record: the service gives you a token, you publish it in the domain's DNS, and the service looks it up. Other methods are an HTML file or meta tag on the website, or an email to an address at the domain.
+Domain verification proves that the user requesting a custom domain actually controls its DNS zone. The standard method is a DNS TXT record: your app generates a random token, the customer adds it to their DNS settings, and your server resolves that name to confirm the value matches.
 
 ### How do I verify domain ownership with a TXT record?
 
-Add a TXT record with the exact name and value the service shows, at the DNS host that serves the domain (which may not be the registrar). Save it, wait a few minutes, and click verify. If it fails, check the name: many dashboards append the domain automatically, so entering the full name produces `_challenge.example.com.example.com`.
+Add a TXT record with the exact prefixed host name and token value at the DNS provider serving the domain, save it, wait a few minutes for propagation, and run the check. If it fails, inspect the host field: many DNS dashboards append the root domain automatically, which can accidentally create `_challenge.example.com.example.com`.
 
 ### How long does TXT record verification take?
 
-Usually a few minutes after the record is saved. It can take longer if the DNS host publishes changes slowly, or if a resolver cached a "not found" answer from an earlier check, which can last up to the zone's negative-caching TTL (the smaller of the SOA record's TTL and its minimum field). Waiting and retrying fixes both; changing the record again doesn't.
+Most TXT records resolve within a few minutes after saving. Delays happen when an authoritative DNS host publishes slowly or a public resolver cached an earlier miss, which persists up to the zone's negative-caching TTL (the smaller of the SOA TTL and SOA minimum field). Waiting and retrying resolves both cases.
 
 ### Can I delete the TXT record after verification?
 
-It depends on the service. Cloudflare for SaaS says the `_cf-custom-hostname` record can go once the hostname is active. For your own app, ask customers to keep it, so you can re-verify later before reassigning the hostname.
+That depends on whose record it is. Cloudflare for SaaS allows deleting the `_cf-custom-hostname` TXT record once the custom hostname is active. For your own tenant-ownership token, ask customers to leave it in place so your app can re-verify ownership on a schedule or before reassigning the hostname.
 
 ### Does Domain SDK verify domain ownership?
 
-It triggers and reports the hosting platform's verification: `verify()` on platforms that have a verify call, `refresh()` elsewhere, with ownership records under `domain.verification.records`. It doesn't run your app's own tenant-level TXT check, which the sample above covers in a few lines.
+Domain SDK triggers and reports the hosting platform's verification via `verify()` on providers that expose an explicit call and `refresh()` on the rest, returning platform ownership records under `domain.verification.records`. It does not run your app's tenant-level TXT check, which the `node:dns` helper above handles in about 25 lines.
 
 ## Next steps
 
-- [Custom domains for SaaS](/blog/custom-domains-for-saas): the whole custom-domain flow and the four ways to build it.
-- [Ownership verification](/docs/concepts/ownership-verification): how each adapter reports ownership records and status.
-- [Tenant authorization and domain security](/docs/guides/tenant-security): authorization, rate limits and abandoned-domain takeover.
-- [Domain Connect](/blog/domain-connect): let customers on Cloudflare approve the routing and TXT records in one click.
-- [Apex domains](/blog/apex-domain): the A, ALIAS and CNAME flattening records customers need on a root domain.
-- [Cloudflare for SaaS](/blog/cloudflare-for-saas): custom hostnames, validation methods and pricing.
+- [Custom domains for SaaS](/blog/custom-domains-for-saas): the full custom-domain architecture and the four ways to build it.
+- [Ownership verification](/docs/concepts/ownership-verification): how each adapter reports ownership records and verification state.
+- [Tenant authorization and domain security](/docs/guides/tenant-security): authorization, rate limits, and abandoned-domain takeover defenses.
+- [Domain Connect](/blog/domain-connect): let customers on Cloudflare approve routing and TXT records in one click.
+- [Apex domains](/blog/apex-domain): the A, ALIAS, and CNAME flattening records customers need on a root domain.
+- [Cloudflare for SaaS](/blog/cloudflare-for-saas): custom hostnames, validation methods, and pricing.
 - [Railway API](/blog/railway-api): read `status.verificationToken` and the CNAME target from Railway's GraphQL API.

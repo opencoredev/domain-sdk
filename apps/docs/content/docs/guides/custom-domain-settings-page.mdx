@@ -3,7 +3,7 @@ title: Build a custom-domain settings page
 description: Connect an authenticated tenant endpoint to Domain SDK without exposing credentials.
 ---
 
-The secure flow is: authorize the tenant, add the normalized hostname on the server, store normalized state, render DNS records, refresh in a background job, and enable traffic only after `active`.
+The secure flow is: authorize the tenant, add the normalized hostname on the server, store normalized state, render DNS records with the [custom domain UI components](/docs/components), refresh in a background job, and enable traffic only after `active`.
 
 ```ts title="app/api/domains/route.ts"
 import { domains } from "@/server/domains";
@@ -42,5 +42,7 @@ CustomDomain
 ```
 
 Never let a tenant query or remove another tenant's hostname. Rate-limit add and verify endpoints, archive or delete local state after provider removal, and defend abandoned hostnames from takeover.
+
+Test your API routes locally without credentials using the [in-memory testing adapter](/docs/providers/testing).
 
 Read next: [Store domain state](./store-domain-state.mdx) and [tenant security](./tenant-security.mdx). For the whole flow, from DNS records to `Host` routing and the other ways to build it, see [custom domains for SaaS](/blog/custom-domains-for-saas) on the blog.
