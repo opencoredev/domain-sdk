@@ -1,9 +1,9 @@
 ---
-title: Troubleshoot custom domain SSL certificates
-description: "Check when a custom domain's SSL certificate is ready with domain.certificate.status, and fix certificates stuck pending: routing, ownership, CAA, DNSSEC, and proxies."
+title: Check and troubleshoot custom domain SSL certificates
+description: "Check when a custom domain SSL certificate is ready with refresh() and certificate.status, know when to check HTTPS, and fix pending or failed issuance."
 ---
 
-To check whether a customer's SSL certificate is ready, call `refresh()` and read [`domain.certificate.status`](../api-reference/domain.mdx). It is `active` once the provider reports an issued certificate, `pending` while issuance hasn't finished, `failed` when the provider has given up, and `unknown` when the provider confirms the domain but doesn't expose certificate state. Domain SDK does not issue certificates. It reports what the provider says, so use `domain.certificate.status` and `domain.issues` as the source of truth rather than probing HTTPS yourself.
+To check whether a provider reports an issued SSL certificate, call `domains.refresh(hostname)` and inspect [`domain.certificate.status`](../api-reference/domain.mdx), along with optional `issuer`, `issuedAt`, `expiresAt`, `message`, and `domain.issues` fields. `domain.certificate.status` is `active` when the provider reports an issued certificate, `pending` while issuance is still running, `expiring` when a provider flags an upcoming renewal, `failed` when validation or issuance stops, and `unknown` when the provider confirms the domain without exposing TLS state. [`domains.waitUntilActive(hostname)`](./poll-until-active.mdx) waits for `domain.status === "active"`, which waits on `certificate.status === "active"` for Cloudflare for SaaS, Railway, Netlify, and bunny.net, but resolves with `certificate.status === "unknown"` on Vercel and Render. Domain SDK never issues certificates itself: rely on `domain.certificate.status` and `domain.issues` where the provider exposes TLS state, and run a live HTTPS check when `certificate.status` is `unknown` or when a multi-label subdomain such as `a.b.customer.com` sits behind a single-label wildcard certificate like `*.customer.com` (RFC 9525 covers one label).
 
 ```ts title="check-certificate.ts"
 const domain = await domains.refresh("app.customer.com");
@@ -15,22 +15,22 @@ if (domain.certificate.status === "failed") {
 
 ## What each adapter reports
 
-| Provider                                           | Source of `certificate.status`                   | `active` means                                                                                                                                                                               |
-| -------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Cloudflare for SaaS](../providers/cloudflare.mdx) | The custom hostname's `ssl.status`               | Cloudflare reports SSL `active`. `failed` and the validation, issuance and deploying timeouts map to `failed`, and Cloudflare's validation errors appear as `CERTIFICATE_VALIDATION` issues. |
-| [Railway](../providers/railway.mdx)                | The domain's `certificateStatus`                 | Railway reports `ISSUED`. `FAILED` maps to `failed`.                                                                                                                                         |
-| [Netlify](../providers/netlify.mdx)                | The site's TLS certificate                       | The certificate covers the hostname, exactly or by wildcard, and is issued. A failed certificate adds a `CERTIFICATE_FAILED` issue.                                                          |
-| [bunny.net](../providers/bunny.mdx)                | Whether the pull zone hostname has a certificate | A certificate exists. `verify()` requests bunny.net's free certificate once the routing record resolves.                                                                                     |
-| [Vercel](../providers/vercel.mdx)                  | Not exposed by the API                           | Never `active`: it is `pending` until the domain is active, then `unknown`.                                                                                                                  |
-| [Render](../providers/render.mdx)                  | Not exposed by the API                           | Never `active`: it is `pending` until the domain is verified, then `unknown`.                                                                                                                |
+| Provider                                           | Source of `certificate.status`                   | `active` means                                                                                                                                                                                                                                                                                                                  |
+| -------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Cloudflare for SaaS](../providers/cloudflare.mdx) | The custom hostname's `ssl.status`               | Cloudflare reports SSL `active`. `failed` and the validation, issuance, and deploying timeouts map to `failed`, and Cloudflare validation errors appear as `CERTIFICATE_VALIDATION` issues. Also populates `issuer` and `expiresAt`.                                                                                            |
+| [Railway](../providers/railway.mdx)                | The domain's `certificateStatus`                 | Railway reports `ISSUED`. `FAILED` maps to `failed`.                                                                                                                                                                                                                                                                            |
+| [Netlify](../providers/netlify.mdx)                | The site's TLS certificate                       | The site certificate is issued and matches the hostname exactly or via a wildcard entry. Note that RFC 9525 wildcard certs cover one subdomain label, so verify live HTTPS for nested subdomains such as `a.b.customer.com`. A failed certificate adds a `CERTIFICATE_FAILED` issue. Also populates `issuedAt` and `expiresAt`. |
+| [bunny.net](../providers/bunny.mdx)                | Whether the pull zone hostname has a certificate | A certificate exists. `verify()` requests bunny.net's free certificate once the routing record resolves. Also populates `issuer`.                                                                                                                                                                                               |
+| [Vercel](../providers/vercel.mdx)                  | Not exposed by the API                           | Never `active`: it stays `pending` until the domain is active, then becomes `unknown`.                                                                                                                                                                                                                                          |
+| [Render](../providers/render.mdx)                  | Not exposed by the API                           | Never `active`: it stays `pending` until the domain is verified, then becomes `unknown`.                                                                                                                                                                                                                                        |
 
 ## When a certificate stays pending
 
 1. Confirm routing and ownership first. Issuance usually waits on them, so a domain still in `pending_dns` or `pending_verification` is the first thing to fix; see [Troubleshoot pending DNS](./troubleshoot-dns.mdx).
-2. Render the records with `purpose: "certificate"`, such as Cloudflare's DCV records or Render's `_acme-challenge` CNAME for wildcards, and check that each one exists exactly as returned.
+2. Render the records with `purpose: "certificate"`, such as Cloudflare DCV records or Render's `_acme-challenge` CNAME for wildcards, and check that each one exists exactly as returned.
 3. Check CAA records on the customer's domain. If the domain has any, they must allow the certificate authority the provider uses.
 4. Check DNSSEC. A broken DNSSEC chain makes validation lookups fail even when the records look right.
-5. Check proxies and CDNs in front of the hostname. Cloudflare may return HTTP validation instead of DNS records; the SDK keeps that as `domain.certificate.message`, because it can't be shown as a DNS record.
+5. Check proxies and CDNs in front of the hostname. Cloudflare may return HTTP validation instead of DNS records; the SDK keeps that as `domain.certificate.message`, because it cannot be shown as a DNS record.
 
 For Cloudflare for SaaS, the blog's [common errors](/blog/cloudflare-for-saas#common-errors) section covers certificates stuck in pending validation, CAA records, and the 15-certificates-a-minute limit. Wildcard certificates such as `*.customer.com` follow their own validation rules; [Wildcard subdomains for multi-tenant apps](/blog/wildcard-subdomains) lists the records each platform needs.
 
@@ -38,18 +38,22 @@ For Cloudflare for SaaS, the blog's [common errors](/blog/cloudflare-for-saas#co
 
 ### How do I check when a custom domain's SSL certificate is ready?
 
-Call `domains.refresh(hostname)` and check `domain.certificate.status === "active"`. On Cloudflare for SaaS, Railway, Netlify and bunny.net, `domain.status` only becomes `active` after the certificate is active too, so [`waitUntilActive`](./poll-until-active.mdx) waits for it. On bunny.net, call `verify()` first: it requests the certificate, and polling only reads the state.
+Call `domains.refresh(hostname)` and check `domain.certificate.status === "active"`. On Cloudflare for SaaS, Railway, Netlify, and bunny.net, `domain.status` only reaches `active` after the provider reports an issued certificate, so [`waitUntilActive`](./poll-until-active.mdx) waits for that state too. On bunny.net, call `verify()` first because it requests the certificate while `refresh()` only reads state. On Vercel and Render, or for multi-label subdomains under a wildcard certificate, verify live HTTPS directly because the provider API either omits TLS state (`unknown`) or a single-label wildcard does not cover nested labels.
+
+### Why is a custom domain SSL certificate stuck in `pending`?
+
+Most pending certificates wait on an incomplete routing CNAME or A record, a missing `purpose: "certificate"` validation record, a restrictive CAA record, broken DNSSEC, or an upstream proxy intercepting HTTP validation. Inspect `domain.status`, `domain.records`, `domain.certificate.message`, and `domain.issues` to pinpoint which check has not passed yet.
 
 ### Does `waitUntilActive` wait for the certificate on Vercel and Render?
 
-No. Their APIs don't expose certificate state, so `active` there means Vercel reports a valid domain configuration or Render has verified the domain, and `certificate.status` is `unknown`. The platform then issues the certificate on its own.
+No. Their APIs do not expose certificate issuance state, so `domain.status === "active"` means Vercel confirmed a valid domain configuration or Render verified the domain, while `domain.certificate.status` reports `unknown`. Each platform then issues the TLS certificate in the background, so check live HTTPS if your app must wait for TLS before linking to the hostname.
 
-### How long should I wait for a certificate?
+### How long should I wait for an SSL certificate?
 
-Domain SDK doesn't promise an issuance time; the provider sets it. `waitUntilActive` stops after five minutes by default, so pass a longer `timeoutMs` or check again later from a background job instead of failing the customer's setup.
+Domain SDK does not promise an issuance time because the hosting provider and its certificate authority control it. `waitUntilActive` defaults to a five-minute timeout, so pass a longer `timeoutMs` or schedule background refreshes instead of failing the customer setup flow early.
 
-### What should I do when the status is `failed`?
+### What should I do when `certificate.status` is `failed`?
 
-Read `domain.issues` and `domain.certificate.message`, fix the cause (usually a missing record, a CAA record, or a proxy), then refresh. Some providers report a failure without details: Railway's adapter has no certificate message or issue unless a routing record is invalid, so check the domain in the provider's dashboard. Don't delete and re-add the domain in a loop.
+Read `domain.issues` and `domain.certificate.message`, fix the underlying DNS, CAA, or proxy blocker, and call `refresh()`. Some providers report a failure with limited detail: Railway only adds an issue if a routing record is invalid, so inspect the domain in the Railway dashboard before retrying. Avoid deleting and re-adding the domain in a tight loop.
 
 Read next: [Managed certificates](../concepts/managed-certificates.mdx).
