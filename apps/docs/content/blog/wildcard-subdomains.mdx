@@ -140,7 +140,7 @@ export async function claimSubdomain(input: string) {
 
 ## Route tenants in Next.js
 
-Next.js 16 renamed `middleware.ts` to `proxy.ts` ([proxy file convention](https://nextjs.org/docs/app/api-reference/file-conventions/proxy), checked 2026-12-05). On Next.js 15 and earlier, put the same logic in `src/middleware.ts` and export `middleware`. The handler runs before every route, reads the `Host` header, and rewrites tenant requests to a route that takes the tenant as a parameter:
+Next.js 16 renamed `middleware.ts` to `proxy.ts` ([proxy file convention](https://nextjs.org/docs/app/api-reference/file-conventions/proxy), checked 2026-12-05). On Next.js 15 and earlier, put the same logic in `middleware.ts` beside `app/` (or `src/middleware.ts` beside `src/app/`) and export `middleware`. The handler runs before every route, reads the `Host` header, and rewrites tenant requests to a route that takes the tenant as a parameter:
 
 ```ts title="src/proxy.ts"
 import { NextResponse, type NextRequest } from "next/server";
