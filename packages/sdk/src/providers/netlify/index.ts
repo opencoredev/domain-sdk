@@ -42,6 +42,35 @@ interface NetlifyState {
   certificate?: NetlifyCertificate;
 }
 
+function normalizeCertificateDomain(value: string): string {
+  const lower = value.toLowerCase();
+  return lower.endsWith(".") ? lower.slice(0, -1) : lower;
+}
+
+function matchesCertificateDomain(certificateDomain: string, hostname: string): boolean {
+  const rawCert = certificateDomain.toLowerCase();
+  if (rawCert === "*." || rawCert === "*") return false;
+  const normalizedHostname = normalizeCertificateDomain(hostname);
+  const normalizedCertificate = normalizeCertificateDomain(rawCert);
+  if (!normalizedHostname || !normalizedCertificate) return false;
+  if (normalizedCertificate === normalizedHostname) return true;
+  if (!normalizedCertificate.startsWith("*.")) return false;
+  const base = normalizedCertificate.slice(2);
+  if (
+    !base ||
+    !base.includes(".") ||
+    base.startsWith(".") ||
+    base.endsWith(".") ||
+    base.includes("..") ||
+    base.includes("*")
+  )
+    return false;
+  const suffix = `.${base}`;
+  if (!normalizedHostname.endsWith(suffix)) return false;
+  const label = normalizedHostname.slice(0, normalizedHostname.length - suffix.length);
+  return label.length > 0 && !label.includes(".");
+}
+
 export function netlify(options: NetlifyOptions): NetlifyProvider {
   const accessToken = requireString(options.accessToken, "accessToken", "netlify");
   const siteId = requireString(options.siteId, "siteId", "netlify");
@@ -129,13 +158,8 @@ export function netlify(options: NetlifyOptions): NetlifyProvider {
     })();
     const apex = getDomain(hostname, { allowPrivateDomains: true }) === hostname;
     const covered =
-      state.certificate?.domains?.some((domain) => {
-        const normalized = domain.toLowerCase();
-        return (
-          normalized === hostname ||
-          (normalized.startsWith("*.") && hostname.endsWith(normalized.slice(1)))
-        );
-      }) === true;
+      state.certificate?.domains?.some((domain) => matchesCertificateDomain(domain, hostname)) ===
+      true;
     const certificateState = state.certificate?.state?.toLowerCase();
     const certificateActive =
       covered && ["issued", "active", "ready"].includes(certificateState ?? "");

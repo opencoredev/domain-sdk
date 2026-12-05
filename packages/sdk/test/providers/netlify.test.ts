@@ -3,14 +3,18 @@ import { createDomainClient } from "../../src";
 import { netlify } from "../../src/providers/netlify";
 import { json, mockFetch } from "../helpers/fetch";
 
-function setup(initialAliases = ["existing.customer.com"]) {
+function setup(
+  initialAliases = ["existing.customer.com"],
+  certificateDomains = ["existing.customer.com"],
+  certificateState = "issued",
+) {
   let aliases = [...initialAliases];
   const mock = mockFetch((url, init) => {
     const method = init?.method ?? "GET";
     if (url.pathname === "/api/v1/sites/site_123/ssl")
       return json({
-        state: "issued",
-        domains: ["existing.customer.com"],
+        state: certificateState,
+        domains: certificateDomains,
         created_at: "2026-01-01T00:00:00.000Z",
         expires_at: "2026-12-31T00:00:00.000Z",
       });
@@ -157,5 +161,90 @@ describe("Netlify adapter", () => {
     expect(first.status).toBe("rejected");
     expect(second.status).toBe("fulfilled");
     expect(mock.aliases()).toEqual(["existing.customer.com", "b.customer.com"]);
+  });
+
+  test("matches wildcard certificates against a single DNS label only", async () => {
+    const mock = setup(
+      ["app.customer.com", "a.b.customer.com", "customer.com"],
+      ["*.customer.com"],
+    );
+    const client = createDomainClient({
+      provider: netlify({ accessToken: "token", siteId: "site_123", fetch: mock.fetch }),
+    });
+
+    const singleLabel = await client.get("app.customer.com");
+    expect(singleLabel.certificate.status).toBe("active");
+    expect(singleLabel.status).toBe("active");
+
+    const multiLabel = await client.refresh("a.b.customer.com");
+    expect(multiLabel.certificate.status).toBe("pending");
+    expect(multiLabel.status).toBe("pending_dns");
+    expect(multiLabel.verification.status).toBe("pending");
+    expect(multiLabel.records[0]?.status).toBe("pending");
+    expect(multiLabel.certificate.issuedAt).toBeUndefined();
+    expect(multiLabel.certificate.expiresAt).toBeUndefined();
+
+    const apex = await client.get("customer.com");
+    expect(apex.certificate.status).toBe("pending");
+    expect(apex.status).toBe("pending_dns");
+  });
+
+  test("covers multi-label subdomains with exact matches and nested wildcards", async () => {
+    for (const state of ["issued", "active", "ready"]) {
+      const exactMock = setup(["a.b.customer.com"], ["a.b.customer.com"], state);
+      const exactClient = createDomainClient({
+        provider: netlify({ accessToken: "token", siteId: "site_123", fetch: exactMock.fetch }),
+      });
+      const exact = await exactClient.refresh("a.b.customer.com");
+      expect(exact.certificate.status).toBe("active");
+      expect(exact.status).toBe("active");
+
+      const nestedMock = setup(
+        ["a.b.customer.com", "x.a.b.customer.com", "b.customer.com"],
+        ["*.b.customer.com"],
+        state,
+      );
+      const nestedClient = createDomainClient({
+        provider: netlify({ accessToken: "token", siteId: "site_123", fetch: nestedMock.fetch }),
+      });
+      const nested = await nestedClient.refresh("a.b.customer.com");
+      expect(nested.certificate.status).toBe("active");
+      expect(nested.status).toBe("active");
+      expect((await nestedClient.get("x.a.b.customer.com")).certificate.status).toBe("pending");
+      expect((await nestedClient.get("b.customer.com")).certificate.status).toBe("pending");
+    }
+  });
+
+  test("handles certificate case, trailing dots, and malformed wildcard or empty-label edge cases", async () => {
+    const normalizedMock = setup(
+      ["app.customer.com", "a.b.customer.com"],
+      ["*.Customer.COM.", "A.B.Customer.COM."],
+    );
+    const normalizedClient = createDomainClient({
+      provider: netlify({ accessToken: "token", siteId: "site_123", fetch: normalizedMock.fetch }),
+    });
+    expect((await normalizedClient.get("app.customer.com")).certificate.status).toBe("active");
+    expect((await normalizedClient.get("a.b.customer.com")).certificate.status).toBe("active");
+
+    const malformedMock = setup(
+      ["app.customer.com", "customer.com"],
+      ["*.", "*.com", "*..customer.com", "*.*.customer.com"],
+    );
+    const malformedClient = createDomainClient({
+      provider: netlify({ accessToken: "token", siteId: "site_123", fetch: malformedMock.fetch }),
+    });
+    expect((await malformedClient.get("app.customer.com")).certificate.status).toBe("pending");
+    expect((await malformedClient.get("customer.com")).certificate.status).toBe("pending");
+
+    const emptyLabelMock = setup([".customer.com", "app.customer.com"], ["*.customer.com"]);
+    const emptyLabelClient = createDomainClient({
+      provider: netlify({ accessToken: "token", siteId: "site_123", fetch: emptyLabelMock.fetch }),
+    });
+    const listed = await emptyLabelClient.list();
+    const emptyLabel = listed.domains.find((d) => d.hostname === ".customer.com");
+    const validLabel = listed.domains.find((d) => d.hostname === "app.customer.com");
+    expect(emptyLabel?.certificate.status).toBe("pending");
+    expect(emptyLabel?.status).toBe("pending_dns");
+    expect(validLabel?.certificate.status).toBe("active");
   });
 });
