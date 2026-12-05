@@ -8,6 +8,6 @@ const domain = await domains.add("app.customer.com");
 await domains.remove(domain.hostname);
 ```
 
-Repeated adds return current state only when the adapter can prove the domain belongs to the configured project, zone, environment, or service. Another owner throws `DOMAIN_CONFLICT`. Repeated removal succeeds when already absent and does not cross provider scope.
+Repeated adds return current state only when the adapter can prove the domain belongs to the configured project, zone, environment, or service. Another owner throws `DOMAIN_CONFLICT`. Repeated removal succeeds when already absent and does not cross provider scope. Create the `domains` client once on the server with [`createDomainClient` server setup](../api-reference/create-domain-client.mdx).
 
 Read next: [Error handling](../concepts/error-handling.mdx).
