@@ -19,8 +19,8 @@ Attach `*.example.com` to your host with DNS-01 certificate validation, claim un
 
 1. Add `*.example.com` to your hosting platform and publish its wildcard routing record plus the DNS-01 validation record (`_acme-challenge` delegation or platform nameservers).
 2. Reserve system labels (`www`, `api`, `app`, `admin`, `mail`, `status`) and store each tenant's normalized single-label slug with a unique constraint in your database.
-3. Add `src/proxy.ts` (or `middleware.ts` in Next.js 15 and earlier) to strip the base domain from `Host`, rewrite single-label tenant requests to `/tenants/[tenant]/...`, and return 404 for direct requests to `/tenants` on the main domain.
-4. Look up the tenant slug in `app/tenants/[tenant]/[[...path]]/page.tsx` and call `notFound()` when no tenant owns that subdomain.
+3. Place `proxy.ts` beside your `app/` directory at the project root, or `src/proxy.ts` beside `src/app/` (use `middleware.ts` or `src/middleware.ts` in Next.js 15 and earlier), to strip the base domain from `Host`, rewrite single-label tenant requests to `/tenants/[tenant]/...`, and return 404 for direct requests to `/tenants` on the main domain.
+4. Look up the tenant slug in `app/tenants/[tenant]/[[...path]]/page.tsx` (or `src/app/tenants/[tenant]/[[...path]]/page.tsx` when using `src/`) and call `notFound()` when no tenant owns that subdomain.
 
 ## How a wildcard DNS record matches
 
@@ -61,7 +61,7 @@ Railway's API does accept wildcard domains, but Domain SDK's Railway adapter kee
 
 ## Provision the wildcard with Domain SDK
 
-[`createSubdomainClient`](/docs/api-reference/create-subdomain-client) wraps a domain client for one parent domain you own. It checks that every label is a single DNS label under that domain, rejects labels you reserve, and gives you `provisionWildcard()` when the platform supports it. Create the clients in a module with no side effects, so any part of the app can import them:
+[`createSubdomainClient`](/docs/api-reference/create-subdomain-client) wraps a domain client for one parent domain you own. It checks that every label is a single DNS label under that domain, rejects labels you reserve, and gives you `provisionWildcard()` when the platform supports it. Create the clients in a server-only module (both `createDomainClient` and `createSubdomainClient` throw `INVALID_CONFIGURATION` in a browser) with no startup side effects, so any server route or job can import them:
 
 ```ts title="lib/subdomains.ts"
 import {
@@ -172,7 +172,7 @@ export const config = {
 };
 ```
 
-Then `app/tenants/[tenant]/[[...path]]/page.tsx` looks the label up and calls `notFound()` when no tenant owns it. Never fall back to a default tenant: with a wildcard record in place, any name anyone types reaches your app.
+Then `src/app/tenants/[tenant]/[[...path]]/page.tsx` (or root `app/tenants/[tenant]/[[...path]]/page.tsx` beside a root `proxy.ts`) looks the label up and calls `notFound()` when no tenant owns it. Never fall back to a default tenant: with a wildcard record in place, any name anyone types reaches your app.
 
 ## Security notes
 
