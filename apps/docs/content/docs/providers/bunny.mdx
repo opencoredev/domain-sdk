@@ -3,9 +3,11 @@ title: bunny.net custom domains
 description: Add, verify, monitor, and remove customer hostnames on a bunny.net CDN pull zone with a typed server-side TypeScript adapter.
 ---
 
+Connect the bunny.net adapter through [`createDomainClient` adapter setup](../api-reference/create-domain-client.mdx) to manage custom hostnames on a pull zone, or use it with [managed tenant subdomains](../guides/managed-subdomains.mdx) for wildcard hostnames on Bunny DNS.
+
 ## Scope and credentials
 
-The adapter manages the custom hostnames of one bunny.net CDN pull zone. Set `BUNNY_API_KEY` and `BUNNY_PULL_ZONE_ID`; the pull zone ID is the numeric ID shown in the bunny.net dashboard URL, not the pull zone name. Pass the adapter to [`createDomainClient` adapter setup](../api-reference/create-domain-client.mdx):
+The adapter manages the custom hostnames of one bunny.net CDN pull zone. Set `BUNNY_API_KEY` and `BUNNY_PULL_ZONE_ID`; the pull zone ID is the numeric ID shown in the bunny.net dashboard URL, not the pull zone name.
 
 ```ts title="domains.ts"
 import { createDomainClient } from "@opencoredev/domain-sdk";
@@ -50,7 +52,7 @@ Treat `active` as "bunny.net accepted this hostname", not as a live reachability
 | `allowDnsValidation` | Permits DNS-01 validation when a Bunny DNS zone exists for the hostname              |
 | `forceSsl`           | Redirects HTTP to HTTPS for the hostname after `verify()` has issued its certificate |
 
-Wildcard hostnames such as `*.customer.com` can only be validated over DNS-01, so the adapter always uses it for them and they require the domain to be hosted on Bunny DNS. To provision a wildcard for tenant subdomains on bunny.net, follow the [managed tenant subdomains](../guides/managed-subdomains.mdx) guide.
+Wildcard hostnames such as `*.customer.com` can only be validated over DNS-01, so the adapter always uses it for them and they require the domain to be hosted on Bunny DNS.
 
 `forceSsl` is applied during `verify()` rather than `add()`, because forcing HTTPS before a certificate exists would break the hostname.
 

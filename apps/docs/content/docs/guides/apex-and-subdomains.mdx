@@ -5,7 +5,7 @@ description: Respect adapter capabilities without guessing public-suffix boundar
 
 Domain SDK validates full hostnames but does not guess registrable apex domains with a two-label rule. Check `domains.capabilities.apexDomains` and the [supported platform adapters](../providers/index.mdx) table for provider behavior.
 
-Railway, Netlify, and bunny.net apex instructions use ALIAS/ANAME or CNAME flattening, and Vercel and Render support apex configuration. Cloudflare for SaaS exposes CNAME routing and reports apex support unavailable. Vercel, Render, and bunny.net accept wildcard domains; Cloudflare for SaaS, Railway, Netlify, and the in-memory test provider reject them.
+In Domain SDK, the Railway, Netlify, and bunny.net adapters return ALIAS/ANAME or CNAME-flattening instructions for apex domains, and the Vercel and Render adapters support apex configuration (`apexDomains: true`); the Cloudflare for SaaS adapter exposes CNAME routing and sets `apexDomains: false`. Through Domain SDK, the Vercel, Render, and bunny.net adapters accept wildcard domains (`wildcardDomains: true`); the Cloudflare for SaaS, Railway, Netlify, and in-memory test adapters reject them (even where the underlying platform supports wildcards).
 
 For tenant hostnames under a domain you own, use the [managed subdomains guide](./managed-subdomains.mdx) and the [`createSubdomainClient` API reference](../api-reference/create-subdomain-client.mdx) to constrain direct-child labels and choose wildcard or individual provisioning.
 
