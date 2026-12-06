@@ -3,7 +3,7 @@ title: bunny.net custom domains
 description: Add, verify, monitor, and remove customer hostnames on a bunny.net CDN pull zone with a typed server-side TypeScript adapter.
 ---
 
-Connect the bunny.net adapter through [`createDomainClient` adapter setup](../api-reference/create-domain-client.mdx) to manage custom hostnames on a pull zone, or use it with [managed tenant subdomains](../guides/managed-subdomains.mdx) for wildcard hostnames on Bunny DNS.
+Connect the bunny.net adapter through [`createDomainClient` adapter setup](../api-reference/create-domain-client.mdx) to manage custom hostnames on a pull zone, or use it with [managed tenant subdomains](../guides/managed-subdomains.mdx) for wildcard hostnames on Bunny DNS. The adapter requests the bunny.net certificate only during verification, so call `verifyWildcard()` once the wildcard record resolves and before `waitUntilWildcardActive()`; polling alone leaves the wildcard in `pending_dns`.
 
 ## Scope and credentials
 
