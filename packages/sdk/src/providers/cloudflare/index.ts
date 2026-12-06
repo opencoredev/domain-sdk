@@ -60,6 +60,36 @@ interface CfEnvelope<T> {
   result_info?: { page?: number; total_pages?: number };
 }
 
+const ORIGIN_CONFIGURATION_ERROR = /(?:fallback|custom)[ _]origin/i;
+const CONFLICT_ERROR_MESSAGE =
+  /\b(?:duplicate|conflicts?|already\s+(?:exists?|claimed|in\s+use|registered|associated|configured|added|taken|attached))\b/i;
+
+function readCloudflareErrors(body: unknown): {
+  errors?: unknown[];
+  joined?: string;
+  firstCode?: number;
+} {
+  if (typeof body !== "object" || body === null || !("errors" in body)) return {};
+  const rawErrors = body.errors;
+  if (!Array.isArray(rawErrors)) return {};
+  const messages: string[] = [];
+  let firstCode: number | undefined;
+  for (const item of rawErrors) {
+    if (typeof item !== "object" || item === null) continue;
+    if (firstCode === undefined && "code" in item && typeof item.code === "number") {
+      firstCode = item.code;
+    }
+    if ("message" in item && typeof item.message === "string" && item.message) {
+      messages.push(item.message);
+    }
+  }
+  return {
+    errors: rawErrors,
+    joined: messages.length ? messages.join("; ") : undefined,
+    firstCode,
+  };
+}
+
 export function cloudflareSaaS(options: CloudflareSaaSOptions): CloudflareSaaSProvider {
   const apiToken = requireString(options.apiToken, "apiToken", "cloudflare");
   const zoneId = requireString(options.zoneId, "zoneId", "cloudflare");
@@ -106,28 +136,37 @@ export function cloudflareSaaS(options: CloudflareSaaSOptions): CloudflareSaaSPr
     const body = await readJson(response, undefined, "cloudflare", context.signal);
     if (!response.ok) {
       if (notFoundOkay && response.status === 404) return undefined;
-      const envelope = body as CfEnvelope<unknown>;
-      const joined = envelope?.errors
-        ?.map((item) => item.message)
-        .filter(Boolean)
-        .join("; ");
-      if (response.status === 400 && joined && /(?:fallback|custom) origin/i.test(joined)) {
+      const { errors, joined, firstCode } = readCloudflareErrors(body);
+      if (response.status === 400 && joined && ORIGIN_CONFIGURATION_ERROR.test(joined)) {
         throw new DomainSdkError(
           "INVALID_CONFIGURATION",
           `Cloudflare for SaaS origin configuration is invalid: ${joined}`,
           {
             provider: "cloudflare",
             statusCode: response.status,
-            details: { errors: envelope.errors },
+            details: { errors },
           },
         );
       }
-      throw httpError(
+      const error = httpError(
         "cloudflare",
         response,
-        joined ? { error: { message: joined, code: envelope.errors?.[0]?.code } } : body,
+        joined ? { error: { message: joined, code: firstCode } } : body,
         "Cloudflare rejected the request.",
       );
+      if (
+        response.status === 400 &&
+        init?.method === "POST" &&
+        joined &&
+        CONFLICT_ERROR_MESSAGE.test(joined)
+      ) {
+        throw new DomainSdkError("DOMAIN_CONFLICT", error.message, {
+          provider: "cloudflare",
+          statusCode: response.status,
+          details: error.details,
+        });
+      }
+      throw error;
     }
     const envelope = body as CfEnvelope<T>;
     if (!envelope || envelope.success !== true || envelope.result === undefined)
@@ -298,16 +337,13 @@ export function cloudflareSaaS(options: CloudflareSaaSOptions): CloudflareSaaSPr
         });
         return normalize(envelope!.result!);
       } catch (error) {
-        if (
-          error instanceof DomainSdkError &&
-          (error.statusCode === 409 || error.statusCode === 400)
-        ) {
+        if (error instanceof DomainSdkError && error.code === "DOMAIN_CONFLICT") {
           const sameZone = await find(hostname, context);
           if (sameZone?.id) return get({ hostname }, context);
           throw new DomainSdkError(
             "DOMAIN_CONFLICT",
             `${hostname} is already claimed by another Cloudflare for SaaS resource.`,
-            { provider: "cloudflare", cause: error },
+            { provider: "cloudflare", statusCode: error.statusCode, cause: error },
           );
         }
         throw error;

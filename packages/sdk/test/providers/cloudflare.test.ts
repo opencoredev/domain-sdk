@@ -167,4 +167,153 @@ describe("Cloudflare for SaaS adapter", () => {
       code: "INVALID_CONFIGURATION",
     });
   });
+
+  test("preserves INVALID_CONFIGURATION when POST rejects fallback origin with HTTP 400", async () => {
+    const mock = mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && url.searchParams.has("hostname"))
+        return json({ success: true, errors: [], messages: [], result: [] });
+      if (method === "POST")
+        return json(
+          {
+            success: false,
+            errors: [{ code: 1406, message: "The fallback origin is not active." }],
+          },
+          400,
+        );
+      return json({ success: false, errors: [{ code: 1000, message: "Unexpected" }] }, 500);
+    });
+    const client = createDomainClient({
+      provider: cloudflareSaaS({
+        apiToken: "token",
+        zoneId: "zone_123",
+        cnameTarget: "target.example.net",
+        fetch: mock.fetch,
+      }),
+    });
+    await expect(client.add("app.customer.com")).rejects.toMatchObject({
+      code: "INVALID_CONFIGURATION",
+      statusCode: 400,
+    });
+    expect(mock.calls).toHaveLength(2);
+  });
+
+  test("preserves INVALID_CONFIGURATION when POST rejects custom origin with HTTP 400", async () => {
+    const mock = mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && url.searchParams.has("hostname"))
+        return json({ success: true, errors: [], messages: [], result: [] });
+      if (method === "POST")
+        return json(
+          {
+            success: false,
+            errors: [{ code: 1414, message: "Custom origin server is not enabled for this zone." }],
+          },
+          400,
+        );
+      return json({ success: false, errors: [{ code: 1000, message: "Unexpected" }] }, 500);
+    });
+    const client = createDomainClient({
+      provider: cloudflareSaaS({
+        apiToken: "token",
+        zoneId: "zone_123",
+        cnameTarget: "target.example.net",
+        customOriginServer: "origin.example.net",
+        fetch: mock.fetch,
+      }),
+    });
+    await expect(client.add("app.customer.com")).rejects.toMatchObject({
+      code: "INVALID_CONFIGURATION",
+      statusCode: 400,
+    });
+    expect(mock.calls).toHaveLength(2);
+  });
+
+  test("preserves non-conflict HTTP 400 errors as REQUEST_FAILED instead of DOMAIN_CONFLICT", async () => {
+    const mock = mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && url.searchParams.has("hostname"))
+        return json({ success: true, errors: [], messages: [], result: [] });
+      if (method === "POST")
+        return json(
+          { success: false, errors: [{ code: 1407, message: "Invalid custom hostname" }] },
+          400,
+        );
+      return json({ success: false, errors: [{ code: 1000, message: "Unexpected" }] }, 500);
+    });
+    const client = createDomainClient({
+      provider: cloudflareSaaS({
+        apiToken: "token",
+        zoneId: "zone_123",
+        cnameTarget: "target.example.net",
+        fetch: mock.fetch,
+      }),
+    });
+    await expect(client.add("app.customer.com")).rejects.toMatchObject({
+      code: "REQUEST_FAILED",
+      statusCode: 400,
+    });
+    expect(mock.calls).toHaveLength(2);
+  });
+
+  test("returns existing hostname on same-zone 409 race and throws DOMAIN_CONFLICT for other-zone conflicts", async () => {
+    let lookups = 0;
+    const raceMock = mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && url.searchParams.has("hostname")) {
+        lookups += 1;
+        return json({
+          success: true,
+          errors: [],
+          messages: [],
+          result: lookups === 1 ? [] : [hostname],
+        });
+      }
+      if (method === "POST")
+        return json(
+          { success: false, errors: [{ code: 1406, message: "Duplicate custom hostname found." }] },
+          409,
+        );
+      return json({ success: false, errors: [{ code: 1000, message: "Unexpected" }] }, 500);
+    });
+    const raceClient = createDomainClient({
+      provider: cloudflareSaaS({
+        apiToken: "token",
+        zoneId: "zone_123",
+        cnameTarget: "target.example.net",
+        fetch: raceMock.fetch,
+      }),
+    });
+    const resolved = await raceClient.add("app.customer.com");
+    expect(resolved.id).toBe(hostname.id);
+
+    for (const status of [409, 400] as const) {
+      const conflictMock = mockFetch((url, init) => {
+        const method = init?.method ?? "GET";
+        if (method === "GET" && url.searchParams.has("hostname"))
+          return json({ success: true, errors: [], messages: [], result: [] });
+        if (method === "POST")
+          return json(
+            {
+              success: false,
+              errors: [{ code: 1406, message: "Duplicate custom hostname found." }],
+            },
+            status,
+          );
+        return json({ success: false, errors: [{ code: 1000, message: "Unexpected" }] }, 500);
+      });
+      const conflictClient = createDomainClient({
+        provider: cloudflareSaaS({
+          apiToken: "token",
+          zoneId: "zone_123",
+          cnameTarget: "target.example.net",
+          fetch: conflictMock.fetch,
+        }),
+      });
+      await expect(conflictClient.add("app.customer.com")).rejects.toMatchObject({
+        code: "DOMAIN_CONFLICT",
+        statusCode: status,
+      });
+    }
+  });
 });
