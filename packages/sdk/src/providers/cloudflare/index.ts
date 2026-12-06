@@ -337,7 +337,10 @@ export function cloudflareSaaS(options: CloudflareSaaSOptions): CloudflareSaaSPr
         });
         return normalize(envelope!.result!);
       } catch (error) {
-        if (error instanceof DomainSdkError && error.code === "DOMAIN_CONFLICT") {
+        if (
+          error instanceof DomainSdkError &&
+          (error.code === "DOMAIN_CONFLICT" || error.statusCode === 409)
+        ) {
           const sameZone = await find(hostname, context);
           if (sameZone?.id) return get({ hostname }, context);
           throw new DomainSdkError(

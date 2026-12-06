@@ -316,4 +316,31 @@ describe("Cloudflare for SaaS adapter", () => {
       });
     }
   });
+
+  test("preserves 409 conflict recovery when POST returns a non-JSON body", async () => {
+    const mock = mockFetch((url, init) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && url.searchParams.has("hostname"))
+        return json({ success: true, errors: [], messages: [], result: [] });
+      if (method === "POST")
+        return new Response("<html>409 Conflict</html>", {
+          status: 409,
+          headers: { "content-type": "text/html" },
+        });
+      return json({ success: false, errors: [{ code: 1000, message: "Unexpected" }] }, 500);
+    });
+    const client = createDomainClient({
+      provider: cloudflareSaaS({
+        apiToken: "token",
+        zoneId: "zone_123",
+        cnameTarget: "target.example.net",
+        fetch: mock.fetch,
+      }),
+    });
+    await expect(client.add("app.customer.com")).rejects.toMatchObject({
+      code: "DOMAIN_CONFLICT",
+      statusCode: 409,
+    });
+    expect(mock.calls).toHaveLength(3);
+  });
 });
