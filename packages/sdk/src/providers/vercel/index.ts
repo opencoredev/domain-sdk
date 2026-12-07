@@ -243,7 +243,7 @@ export function vercel(options: VercelOptions): VercelProvider {
     get,
     async list(input: ProviderListInput, context: ProviderContext): Promise<DomainPage> {
       const extra: Record<string, string> = { limit: String(input.limit) };
-      if (input.cursor) extra.since = input.cursor;
+      if (input.cursor) extra.until = input.cursor;
       const raw = await request<{
         domains?: VercelDomain[];
         pagination?: { next?: number | null };

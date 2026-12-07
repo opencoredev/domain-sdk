@@ -239,4 +239,80 @@ describe("Vercel adapter", () => {
     });
     await expect(client.add("app.customer.com")).rejects.toMatchObject({ code: "DOMAIN_CONFLICT" });
   });
+
+  test("paginates through all project domains once using until", async () => {
+    const allDomains = Array.from({ length: 7 }, (_, index) => ({
+      ...projectDomain,
+      name: `d${index + 1}.customer.com`,
+      verified: true,
+      createdAt: 1_700_000_000_000 + (index + 1) * 1_000,
+      updatedAt: 1_700_000_000_000 + (index + 1) * 1_000,
+    }));
+    const listQueries: URLSearchParams[] = [];
+    const mock = mockFetch((url) => {
+      if (url.pathname === "/v9/projects/prj_123/domains") {
+        listQueries.push(url.searchParams);
+        const order = url.searchParams.get("order") ?? "DESC";
+        const limit = Number(url.searchParams.get("limit") ?? "20");
+        const since = url.searchParams.get("since");
+        const until = url.searchParams.get("until");
+        let filtered = [...allDomains].sort((a, b) =>
+          order === "ASC" ? a.createdAt - b.createdAt : b.createdAt - a.createdAt,
+        );
+        if (since !== null) {
+          const sinceTs = Number(since);
+          filtered = filtered.filter((domain) => domain.createdAt > sinceTs);
+        }
+        if (until !== null) {
+          const untilTs = Number(until);
+          filtered = filtered.filter((domain) => domain.createdAt < untilTs);
+        }
+        const page = filtered.slice(0, limit);
+        const hasMore = filtered.length > limit;
+        return json({
+          domains: page,
+          pagination: {
+            count: page.length,
+            next: hasMore ? page[page.length - 1]!.createdAt : null,
+            prev: page[0]?.createdAt ?? null,
+          },
+        });
+      }
+      if (/^\/v6\/domains\/d\d+\.customer\.com\/config$/.test(url.pathname))
+        return json({ ...configuration, misconfigured: false });
+      return json({ error: { message: `Unhandled ${url.pathname}` } }, 500);
+    });
+    const client = createDomainClient({
+      provider: vercel({ token: "token", projectId: "prj_123", fetch: mock.fetch }),
+    });
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let lastNextCursor: string | undefined;
+    for (let pageCount = 0; pageCount < 10; pageCount += 1) {
+      const page = await client.list({ limit: 3, cursor });
+      seen.push(...page.domains.map((domain) => domain.hostname));
+      lastNextCursor = page.nextCursor;
+      cursor = page.nextCursor;
+      if (!cursor) break;
+    }
+
+    expect(lastNextCursor).toBeUndefined();
+    expect(seen).toEqual([
+      "d7.customer.com",
+      "d6.customer.com",
+      "d5.customer.com",
+      "d4.customer.com",
+      "d3.customer.com",
+      "d2.customer.com",
+      "d1.customer.com",
+    ]);
+    expect(listQueries).toHaveLength(3);
+    expect(listQueries[0]?.get("since")).toBeNull();
+    expect(listQueries[0]?.get("until")).toBeNull();
+    expect(listQueries[1]?.get("since")).toBeNull();
+    expect(listQueries[1]?.get("until")).toBe(String(1_700_000_005_000));
+    expect(listQueries[2]?.get("since")).toBeNull();
+    expect(listQueries[2]?.get("until")).toBe(String(1_700_000_002_000));
+  });
 });
