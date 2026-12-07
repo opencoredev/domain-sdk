@@ -43,15 +43,15 @@ You add each customer's hostname, such as `app.customer.com`, as a custom hostna
 
 ### What does "custom hostname does not CNAME to this zone" mean?
 
-The customer's `CNAME` doesn't point at your CNAME target yet, so Cloudflare can't validate the hostname. It is expected right after you add a hostname, and the adapter returns it in `domain.issues` with the code `HOSTNAME_VERIFICATION` while the domain stays pending. If it doesn't clear after the customer adds the record, check the record for a typo in the target or a name like `app.customer.com.customer.com`; the [Cloudflare for SaaS guide](/blog/cloudflare-for-saas#common-errors) lists the other causes.
+The customer's hostname doesn't point at your CNAME target yet. With TXT or HTTP pre-validation, Cloudflare can still validate ownership and make the hostname active before the customer switches DNS, so you can see this message while validation is in progress. The adapter returns each entry of Cloudflare's `verification_errors` in `domain.issues` with the code `HOSTNAME_VERIFICATION`. If it doesn't clear after the customer adds the `CNAME`, check the record for a typo in the target or a name like `app.customer.com.customer.com`; the [Cloudflare for SaaS guide](/blog/cloudflare-for-saas#common-errors) lists the other causes.
 
 ### What happens if I add a hostname that already exists?
 
-If the hostname is already a custom hostname in your zone, `add()` returns its current state instead of creating a second one, so retries are safe. If another Cloudflare for SaaS resource holds it, `add()` throws `DOMAIN_CONFLICT`.
+If the hostname is already a custom hostname in your zone, `add()` returns its current state instead of creating a second one, so retries are safe. If Cloudflare rejects the request as a conflict and the hostname isn't in your zone, for example because another Cloudflare for SaaS zone holds it, `add()` throws `DOMAIN_CONFLICT`.
 
 ### Why does add() throw INVALID_CONFIGURATION?
 
-Cloudflare rejected the request because your zone's fallback origin, or the `customOriginServer` you passed, isn't valid. Set the fallback origin to a proxied DNS record in the zone and wait until its status is **Active**, then add the hostname again.
+Cloudflare answered with a 400 whose error message names the fallback origin or a custom origin. For a fallback origin error, set the zone's fallback origin to a proxied DNS record and wait until its status is **Active**. For a custom origin error, pass a `customOriginServer` that is a valid hostname with a proxied `A`, `AAAA` or `CNAME` record in your account's DNS (not an IP address), or remove the option to use the fallback origin. Then add the hostname again.
 
 ### How many custom hostnames can I add?
 
