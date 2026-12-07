@@ -49,9 +49,9 @@ The customer's hostname doesn't point at your CNAME target yet. With TXT or HTTP
 
 If the hostname is already a custom hostname in your zone, `add()` returns its current state instead of creating a second one, so retries are safe. If Cloudflare rejects the request as a conflict and the hostname isn't in your zone, for example because another Cloudflare for SaaS zone holds it, `add()` throws `DOMAIN_CONFLICT`.
 
-### Why does add() throw INVALID_CONFIGURATION?
+### How do I fix a Cloudflare origin configuration error?
 
-Cloudflare answered with a 400 whose error message names the fallback origin or a custom origin. For a fallback origin error, set the zone's fallback origin to a proxied DNS record and wait until its status is **Active**. For a custom origin error, pass a `customOriginServer` that is a valid hostname with a proxied `A`, `AAAA` or `CNAME` record in your account's DNS (not an IP address), or remove the option to use the fallback origin. Then add the hostname again.
+The adapter maps a Cloudflare 400 whose error message names the fallback origin or a custom origin to `INVALID_CONFIGURATION`. For a fallback origin error, set the zone's fallback origin to a proxied DNS record and wait until its status is **Active**. For a custom origin error, pass a `customOriginServer` that is a valid hostname with a proxied `A`, `AAAA` or `CNAME` record in your account's DNS (not an IP address), or remove the option to use the fallback origin. Then add the hostname again.
 
 ### How many custom hostnames can I add?
 

@@ -85,7 +85,7 @@ Page through `domains.list()` and add up the results. The count covers the one r
 1. Create a client for your platform with [`createDomainClient`](/docs/installation).
 2. Call `domains.list({ limit: 100 })` and add up `domains.length`.
 3. Pass the returned `nextCursor` back as `cursor` until it's missing.
-4. Compare the total with your plan's number for that resource, and alert well before you reach it. Render counts domains per workspace, so add up every service in the workspace.
+4. Compare the total with your plan's number for that resource, and alert well before you reach it. Render counts domains per workspace, so add up every service in the workspace. Cloudflare for SaaS quotas can apply to the zone or the whole account, so compare with the `used` and `allocated` values from its [quota endpoint](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/quotas-and-billing/) (`GET /zones/{zone_id}/custom_hostnames/quota`) instead of the count alone.
 
 ```ts title="count-domains.ts"
 import { createDomainClient } from "@opencoredev/domain-sdk";
