@@ -1,0 +1,148 @@
+---
+title: "Custom domain limits: Vercel vs Cloudflare for SaaS and 4 more"
+description: "How many customer domains Vercel, Cloudflare for SaaS, Render, Railway, Netlify and bunny.net allow, what extras cost, and their apex, wildcard and TLS rules."
+date: 2026-12-07
+type: blog
+---
+
+**Vercel and Cloudflare for SaaS have the most room for customer custom domains:** Vercel Pro has no fixed cap per project (a soft limit of 100,000), and Cloudflare for SaaS includes 100 hostnames, then charges $0.10 a month each up to 50,000. Railway and Netlify top out in the tens per service or site.
+
+- **Most room:** Vercel Pro and Enterprise, and Cloudflare for SaaS.
+- **Pay per domain:** Cloudflare for SaaS ($0.10 a month past 100) and Render ($0.25 a month past your plan's 2, 15 or 25).
+- **Small caps:** Railway (20 per service on Pro by default) and Netlify (no more than 50 aliases per site, its own recommendation).
+
+Every figure below comes from the platform's own docs, checked on 2026-12-07 and linked beside it. Plans change, so check the source before you pick a platform for thousands of tenants.
+
+## The limits at a glance
+
+| Platform                                          | Custom domains included                                     | Past that                                                     | Ceiling                                                                                | Source (checked 2026-12-07)                                                                                                      |
+| ------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| [Vercel](/docs/providers/vercel)                  | 50 per project on Hobby; no fixed cap on Pro and Enterprise | No per-domain price listed                                    | Soft limits of 100,000 (Pro) and 1,000,000 (Enterprise) per project, raised on request | [Multi-tenant limits](https://vercel.com/docs/platforms/multi-tenant-platforms/limits), [Limits](https://vercel.com/docs/limits) |
+| [Cloudflare for SaaS](/docs/providers/cloudflare) | 100 hostnames on the Free, Pro and Business plans           | $0.10 a hostname a month                                      | 50,000 on Free, Pro and Business; Enterprise by contract                               | [Plans](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/)                                   |
+| [Render](/docs/providers/render)                  | 2 on Hobby, 15 on Pro, 25 on Scale (per workspace)          | $0.25 a domain a month                                        | None stated                                                                            | [Custom domains](https://render.com/docs/custom-domains)                                                                         |
+| [Railway](/docs/providers/railway)                | 1 on Trial, 2 per service on Hobby, 20 per service on Pro   | No per-domain price; Pro users can ask Railway to raise it    | 20 per service on Pro by default                                                       | [Working with domains](https://docs.railway.com/networking/domains/working-with-domains)                                         |
+| [Netlify](/docs/providers/netlify)                | Domain aliases on a site                                    | No per-domain price in the domain docs                        | Netlify recommends no more than 50 aliases per site                                    | [Add a domain alias](https://docs.netlify.com/manage/domains/configure-domains/add-a-domain-alias/)                              |
+| [bunny.net](/docs/providers/bunny)                | Custom hostnames on a pull zone                             | Free Let's Encrypt certificates; no per-hostname price stated | None stated                                                                            | [SSL setup](https://bunny.net/docs/cdn/ssl-setup)                                                                                |
+
+"None stated" means the platform's docs give no number, not that there is no limit.
+
+## Apex, wildcard and TLS by platform
+
+| Platform            | Apex domain (`customer.com`)                                                                    | Wildcard (`*.customer.com`)                                                                                      | TLS certificates                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Vercel              | `A` record to the IP the project shows                                                          | All plans, if Vercel can answer the DNS-01 challenge (Vercel nameservers or a delegated `_acme-challenge`)       | Issued automatically for verified domains; custom certificates on Enterprise only                                        |
+| Cloudflare for SaaS | Apex proxying (a fixed IP for apex `A` records) is an Enterprise paid add-on                    | Wildcard custom hostnames are Enterprise only                                                                    | Issued by Cloudflare after hostname and certificate validation; custom certificates on Enterprise only                   |
+| Render              | `ALIAS`, `ANAME` or flattened `CNAME`, or `A` to `216.24.57.1`                                  | Yes: `CNAME`s for `*`, `_acme-challenge` and `_cf-custom-hostname`, and the root domain must point to Render too | Created and renewed automatically                                                                                        |
+| Railway             | Only through `CNAME` flattening or a dynamic `ALIAS` record                                     | Yes, at any level but not nested, with a `TXT` record and an unproxied `CNAME` to `authorize.railwaydns.net`     | Let's Encrypt (ECDSA), valid 90 days, renewed when 30 days remain, usually within an hour of the DNS update              |
+| Netlify             | `ALIAS` to `apex-loadbalancer.netlify.com`, or `A` to `75.2.60.5`                               | Wildcard certificate only when the domain uses Netlify DNS                                                       | Let's Encrypt, automatic; more than 5 aliases on subdomains of one domain can hit the certificate provider's rate limits |
+| bunny.net           | `ALIAS`, `ANAME` or `CNAME` flattening (bunny.net publishes no fixed `A` record for pull zones) | Free wildcard certificate only when the domain is on Bunny DNS; otherwise upload your own                        | Free Let's Encrypt certificates, auto-renewed                                                                            |
+
+Sources, checked 2026-12-07: the pages in the first table, plus Vercel's [add a domain](https://vercel.com/docs/domains/working-with-domains/add-a-domain), Render's [other DNS providers](https://render.com/docs/configure-other-dns), Netlify's [external DNS](https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/) and [HTTPS](https://docs.netlify.com/manage/domains/secure-domains-with-https/https-ssl/) pages. The exact records for each platform live on its [provider page](/docs/providers), and [Apex domains: A records, ALIAS, and CNAME flattening](/blog/apex-domain) explains which DNS hosts can do an apex `ALIAS`.
+
+## API rate limits that slow bulk imports
+
+Domain counts are only half of it. If you move hundreds of existing customers onto a new platform at once, the API's rate limits decide how long it takes.
+
+- **Vercel:** the [REST API limits table](https://vercel.com/docs/limits) allows 100 project-domain creations, updates or removals a minute per owner, and 100 verification calls a minute per user. The [multi-tenant limits page](https://vercel.com/docs/platforms/multi-tenant-platforms/limits) lists lower figures for domain management: 100 additions, 50 verifications and 100 removals an hour per team. Plan a bulk import around the hourly figures.
+- **Cloudflare for SaaS:** by default you can issue 15 certificates a minute, and only successful `POST` requests count. Past that, new certificates are refused for 30 seconds; your account team can raise it ([Troubleshooting](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/reference/troubleshooting/#rate-limits)).
+- **Netlify:** more than 5 aliases that are subdomains of the same domain can run into the certificate provider's rate limits. Netlify suggests a wildcard certificate through Netlify DNS, or contacting support before you add the aliases ([HTTPS](https://docs.netlify.com/manage/domains/secure-domains-with-https/https-ssl/)).
+- **Render, Railway and bunny.net:** their custom-domain docs state no rate limit for adding domains.
+
+Domain SDK retries a `429` response up to 3 attempts in total by default, waiting for the platform's `Retry-After` (capped at 10 seconds), so it absorbs short bursts ([createDomainClient options](/docs/api-reference/create-domain-client)). It can't get around an hourly limit, so pace a large import yourself.
+
+## Cloudflare for SaaS vs Vercel domains: which is better for a multi-tenant app?
+
+**If your app already runs on Vercel, use Vercel's domains: there's no per-domain price, wildcards work on every plan, and apex domains take a plain `A` record. Use Cloudflare for SaaS when your origin runs somewhere else, or you want Cloudflare's edge in front of every customer domain and can pay $0.10 a hostname a month past the first 100.**
+
+|                           | Vercel                                                         | Cloudflare for SaaS                    |
+| ------------------------- | -------------------------------------------------------------- | -------------------------------------- |
+| Where your app runs       | On Vercel                                                      | Any origin behind your Cloudflare zone |
+| Price per domain          | No per-domain price listed                                     | 100 included, then $0.10 a month each  |
+| How many                  | 50 per project on Hobby; soft limit 100,000 per project on Pro | Up to 50,000 on self-serve plans       |
+| Customer apex domains     | `A` record on any plan                                         | Apex proxying is an Enterprise add-on  |
+| Wildcard customer domains | All plans, with DNS-01 validation                              | Enterprise only                        |
+| Custom certificates       | Enterprise only                                                | Enterprise only                        |
+
+Where Vercel is the better pick:
+
+- Your app is a Vercel project already, so a domain is one API call with no proxy to run.
+- Customers who want their bare domain (`customer.com`) can point an `A` record at it on any plan.
+- Vercel's limits pages list no per-domain price, so adding tenants doesn't add a line item per domain.
+
+Where Cloudflare for SaaS is the better pick:
+
+- Your app runs on a VPS, Kubernetes, Fly.io or several clouds, and you need one edge in front of all of it.
+- You want Cloudflare's WAF, caching and DDoS protection on every customer hostname.
+- You're past the point where a hosting platform's per-project limits fit, and $0.10 a hostname is cheaper than the alternatives at your size.
+
+[Cloudflare for SaaS: custom hostnames, setup, and pricing](/blog/cloudflare-for-saas) covers when pending hostnames start to bill, and [Vercel for Platforms custom domains](/blog/vercel-platforms-custom-domains) walks through the Vercel side. For hosted proxies and running your own TLS edge as well, read [the four ways to offer customer domains](/blog/custom-domains-for-saas#the-four-ways-to-build-it).
+
+## How do I count the custom domains I'm using?
+
+List every domain on the platform and count them, a page of up to 100 at a time.
+
+1. Create a client for your platform with [`createDomainClient`](/docs/installation).
+2. Call `domains.list({ limit: 100 })` and add up `domains.length`.
+3. Pass the returned `nextCursor` back as `cursor` until it's missing.
+4. Compare the total with your plan's number in the table above, and alert well before you reach it.
+
+```ts title="count-domains.ts"
+import { createDomainClient } from "@opencoredev/domain-sdk";
+import { vercel } from "@opencoredev/domain-sdk/vercel";
+
+const domains = createDomainClient({
+  provider: vercel({
+    token: process.env.VERCEL_TOKEN!,
+    projectId: process.env.VERCEL_PROJECT_ID!,
+  }),
+});
+
+let count = 0;
+let cursor: string | undefined;
+do {
+  const page = await domains.list({ limit: 100, cursor });
+  count += page.domains.length;
+  cursor = page.nextCursor;
+} while (cursor);
+
+console.log(`${count} custom domains on this project`);
+```
+
+Every built-in hosting adapter supports `list()`, so the same loop works after you swap `vercel()` for `cloudflareSaaS()`, `render()`, `railway()`, `netlify()` or `bunny()`. On Cloudflare for SaaS the count includes hostnames still pending validation, which also count toward your bill.
+
+## What Domain SDK supports on each platform
+
+Each adapter declares what its platform's API supports, and the client refuses an unsupported call, such as a wildcard hostname on an adapter without wildcard support, before it reaches the platform. This table comes from each adapter's `capabilities` in the [SDK source](https://github.com/opencoredev/domain-sdk/tree/main/packages/sdk/src/providers):
+
+| Adapter            | Apex domains | Wildcard domains | Explicit `verify()`                  |
+| ------------------ | ------------ | ---------------- | ------------------------------------ |
+| `vercel()`         | Yes          | Yes              | Yes                                  |
+| `cloudflareSaaS()` | No           | No               | No (Cloudflare validates on its own) |
+| `render()`         | Yes          | Yes              | Yes                                  |
+| `railway()`        | Yes          | No               | No                                   |
+| `netlify()`        | Yes          | No               | No                                   |
+| `bunny()`          | Yes          | Yes              | Yes                                  |
+
+Domain SDK doesn't change any platform's limits or prices. It gives one TypeScript API over them, so moving tenants from one platform to another is a change of adapter rather than a rewrite. See [platform capabilities](/docs/concepts/provider-capabilities) for what each flag means.
+
+## FAQ
+
+### How many custom domains can a Vercel project have?
+
+50 on the Hobby plan. Pro and Enterprise projects have no fixed limit, but Vercel applies soft limits of 100,000 and 1,000,000 domains per project to prevent abuse, and raises them on request.
+
+### How much does Cloudflare for SaaS cost per custom hostname?
+
+The first 100 custom hostnames are included on the Free, Pro and Business plans, and each one after that costs $0.10 a month, up to 50,000. Enterprise pricing is custom. Hostnames that are still pending validation count toward the total until you delete them.
+
+### How many custom domains does Render allow?
+
+Each workspace plan includes some custom domains: 2 on Hobby, 15 on Pro and 25 on Scale. Each one past that costs $0.25 a month, and only web services and static sites can have custom domains.
+
+### How many custom domains can a Railway service have?
+
+1 on the Trial plan, 2 per service on Hobby, and 20 per service on Pro by default. Pro users can ask Railway to raise it. Railway counts `customer.com` and `www.customer.com` as two domains.
+
+### Which platform is best for thousands of customer custom domains?
+
+Vercel Pro (no fixed cap per project, a soft limit of 100,000) and Cloudflare for SaaS (up to 50,000 on self-serve plans at $0.10 a hostname a month past 100) are built for it. Render works at that size if $0.25 a domain a month fits your margins, while Railway's 20 per service and Netlify's recommended 50 aliases per site make them a poor fit.

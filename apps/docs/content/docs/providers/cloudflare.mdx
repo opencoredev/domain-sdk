@@ -5,7 +5,7 @@ description: "How Cloudflare for SaaS custom hostnames work: the fallback origin
 
 Cloudflare for SaaS custom hostnames let your customers serve your app on their own domain through your Cloudflare zone. You set it up once: create a proxied DNS record for your origin and set it as the zone's **fallback origin**, then (optionally, but Cloudflare recommends it) create a proxied **CNAME target** such as `customers.yourapp.com` that points to the fallback origin. For each customer, you create a custom hostname in the zone, the customer adds a CNAME from their hostname (for example `app.customer.com`) to your CNAME target, and Cloudflare validates the hostname and issues its TLS certificate. Creating, checking, and deleting each customer hostname is a call to the `/zones/{zone_id}/custom_hostnames` API, which this adapter wraps.
 
-As of 2026-10-29, Cloudflare's [plans page](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) lists 100 custom hostnames included on the Free, Pro, and Business plans, $0.10 for each additional hostname, and a 50,000-hostname maximum. Wildcard custom hostnames and apex proxying are Enterprise features. The blog's [Cloudflare for SaaS guide](/blog/cloudflare-for-saas#pricing-and-plan-limits) explains how pending hostnames are billed.
+As of 2026-12-07, Cloudflare's [plans page](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) lists 100 custom hostnames included on the Free, Pro, and Business plans, $0.10 for each additional hostname, and a 50,000-hostname maximum. Wildcard custom hostnames and apex proxying are Enterprise features. The blog's [Cloudflare for SaaS guide](/blog/cloudflare-for-saas#pricing-and-plan-limits) explains how pending hostnames are billed.
 
 ## Scope and credentials
 
@@ -31,8 +31,30 @@ The configured CNAME target becomes the routing record. `ownership_verification`
 
 ## Errors and limitations
 
-Structured Cloudflare error arrays are sanitized and normalized. Configure a valid fallback/default origin in Cloudflare before adding hostnames; an invalid origin is platform configuration, not customer DNS. The adapter does not expose wildcards, generic DNS mutation, or apex routing.
+Structured Cloudflare error arrays are sanitized and normalized. Configure a valid fallback/default origin in Cloudflare before adding hostnames; an invalid origin is platform configuration, not customer DNS. When Cloudflare rejects a request with a 400 whose message names the fallback or custom origin, the adapter throws `INVALID_CONFIGURATION`, so you can tell it apart from a hostname another resource already holds (`DOMAIN_CONFLICT`). The adapter does not expose wildcards, generic DNS mutation, or apex routing.
 
 Official references: [Custom Hostnames](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/domain-support/), [create hostnames](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/domain-support/create-custom-hostnames/), and [hostname validation](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/domain-support/hostname-validation/).
+
+## Common questions
+
+### How do Cloudflare for SaaS custom hostnames work?
+
+You add each customer's hostname, such as `app.customer.com`, as a custom hostname in your Cloudflare zone, and the customer points it at your CNAME target with a `CNAME` record. Cloudflare validates the hostname and issues its certificate, then proxies its traffic to your fallback origin. The hostname is active once both its own status and its SSL status are `active`.
+
+### What does "custom hostname does not CNAME to this zone" mean?
+
+The customer's `CNAME` doesn't point at your CNAME target yet, so Cloudflare can't validate the hostname. It is expected right after you add a hostname, and the adapter returns it in `domain.issues` with the code `HOSTNAME_VERIFICATION` while the domain stays pending. If it doesn't clear after the customer adds the record, check the record for a typo in the target or a name like `app.customer.com.customer.com`; the [Cloudflare for SaaS guide](/blog/cloudflare-for-saas#common-errors) lists the other causes.
+
+### What happens if I add a hostname that already exists?
+
+If the hostname is already a custom hostname in your zone, `add()` returns its current state instead of creating a second one, so retries are safe. If another Cloudflare for SaaS resource holds it, `add()` throws `DOMAIN_CONFLICT`.
+
+### Why does add() throw INVALID_CONFIGURATION?
+
+Cloudflare rejected the request because your zone's fallback origin, or the `customOriginServer` you passed, isn't valid. Set the fallback origin to a proxied DNS record in the zone and wait until its status is **Active**, then add the hostname again.
+
+### How many custom hostnames can I add?
+
+100 are included on the Free, Pro and Business plans, then each costs $0.10 a month, up to 50,000 hostnames. [Custom domain limits: Vercel vs Cloudflare for SaaS](/blog/custom-domain-limits) compares that with Vercel, Render, Railway, Netlify and bunny.net.
 
 Read next: [Ownership verification](../concepts/ownership-verification.mdx), and the blog's [Cloudflare for SaaS guide](/blog/cloudflare-for-saas) for validation methods, pricing, and common errors.
