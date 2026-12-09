@@ -23,7 +23,7 @@ The [Vercel Platforms Starter Kit](https://github.com/vercel/platforms) gives ev
 3. A screen that shows the DNS records the customer has to create, and checks them.
 4. A branch in `proxy.ts` that routes the hostname to the tenant once it's live.
 
-This post adds all four to the kit in a few small files, using the Vercel adapter of [Domain SDK](/docs). The code was type-checked against the kit's `main` branch (last commit 2026-07-08) and run against a mocked Vercel API. Vercel facts come from its [Vercel for Platforms](https://vercel.com/docs/platforms/multi-tenant-platforms/concepts) and [limits](https://vercel.com/docs/platforms/multi-tenant-platforms/limits) docs, checked 2026-11-15 and again 2026-12-09.
+This post adds all four to the kit in a few small files, using the Vercel adapter of [Domain SDK](/docs). The code was type-checked against the kit's `main` branch (last commit 2026-07-08) and run against a mocked Vercel API. Vercel facts come from its [Vercel for Platforms](https://vercel.com/docs/platforms/multi-tenant-platforms/concepts), [multi-tenant limits](https://vercel.com/docs/platforms/multi-tenant-platforms/limits) and [REST API limits](https://vercel.com/docs/limits) docs, checked 2026-11-15 and again 2026-12-09.
 
 ## What the starter kit does today
 
@@ -47,7 +47,7 @@ The wildcard and a customer domain are different problems. Vercel issues one wil
 | Certificates               | Issued and renewed automatically | Same                          | Same, plus uploaded custom certificates |
 | Multi-tenant preview URLs  | No                               | No                            | Yes                                     |
 
-Vercel raises the soft limits on request. The domain API also has rate limits per team: 100 domain additions, 50 verifications and 100 removals an hour. A domain that's already used on another Vercel account also needs a `TXT` record at `_vercel.<apex domain>` before Vercel will verify it. A domain that's on another project in your own team can't be added until you remove it from that project; Vercel answers with HTTP `409` ([add a domain endpoint](https://vercel.com/docs/rest-api/projects/add-a-domain-to-a-project)), which the SDK reports as a `DOMAIN_CONFLICT` error. Every other domain only needs the routing record.
+Vercel raises the soft limits on request. Vercel's docs publish two rate-limit sets for domain endpoints (checked 2026-12-09). The [multi-tenant platforms limits page](https://vercel.com/docs/platforms/multi-tenant-platforms/limits) lists 100 domain additions, 50 verifications and 100 removals per hour per team. The [REST API limits table](https://vercel.com/docs/limits) lists 100 project-domain adds, updates and removals combined per minute per owner, 100 verification calls per minute per user, and 500 domain reads or config lookups per minute per user. Budget tenant-onboarding queues for the lower hourly figures, and retry `RATE_LIMITED` errors after `retryAfter` (or wait for `Retry-After` on raw HTTP 429 responses). A domain that's already used on another Vercel account also needs a `TXT` record at `_vercel.<apex domain>` before Vercel will verify it. A domain that's on another project in your own team can't be added until you remove it from that project; Vercel answers with HTTP `409` ([add a domain endpoint](https://vercel.com/docs/rest-api/projects/add-a-domain-to-a-project)), which the SDK reports as a `DOMAIN_CONFLICT` error. Every other domain only needs the routing record.
 
 ## Add custom domains to the kit
 
@@ -415,9 +415,9 @@ No. The current kit on GitHub supports tenant subdomains under one wildcard doma
 
 Hobby projects can have up to 50 custom domains. Pro and Enterprise projects have no hard limit, with soft limits of 100,000 and 1,000,000 domains per project that Vercel raises on request.
 
-### How many domains can I add through the Vercel API per hour?
+### What are Vercel's domain API rate limits?
 
-Vercel allows 100 domain additions, 50 domain verifications and 100 domain removals an hour per team. If tenants can add domains themselves, queue the calls and retry after a rate limit error instead of failing the tenant's request.
+Vercel publishes two sets of numbers across its docs (checked 2026-12-09). The [multi-tenant platforms limits page](https://vercel.com/docs/platforms/multi-tenant-platforms/limits) lists 100 domain additions, 50 verifications and 100 removals per hour per team. The [REST API limits table](https://vercel.com/docs/limits) lists 100 project-domain adds, updates and removals combined per minute per owner and 100 verification calls per minute per user. If tenants add domains themselves, budget your queue for the lower hourly cap and retry `RATE_LIMITED` errors after `retryAfter`.
 
 ### Do customers need to use Vercel's nameservers?
 

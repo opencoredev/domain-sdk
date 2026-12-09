@@ -1,6 +1,6 @@
 ---
 title: "Namecheap DNS records: BasicDNS API adapter"
-description: "Set Namecheap DNS records (A, AAAA, CNAME, ALIAS, TXT, CAA) from TypeScript: why the API needs BasicDNS, IP whitelisting, whole-list setHosts writes, and limits."
+description: "Set Namecheap DNS records (A, AAAA, CNAME, ALIAS, TXT, CAA) from TypeScript: BasicDNS requirement, IP whitelisting, sandbox testing, and whole-list setHosts writes."
 ---
 
 Namecheap's API can only change DNS records for a domain that uses Namecheap's free BasicDNS nameservers. If the domain is on PremiumDNS, FreeDNS, Cloudflare, or any other DNS host, the API can't edit its records, and neither can this adapter. Check `dns.getZone()` first: `authoritative` is `true` only when Namecheap reports the domain as using its DNS. On BasicDNS, the adapter reads the host list with `getHosts`, adds the A, AAAA, CNAME, ALIAS, TXT, or CAA records your hosting provider needs, and writes the whole list back with `setHosts`.
@@ -71,3 +71,39 @@ Writes to one zone are serialized within an adapter instance. Separate instances
 An IP whitelist error returns `PERMISSION_DENIED` with guidance to whitelist the server's IPv4 address. Rejected API credentials return `AUTHENTICATION_FAILED`. If verification of a write fails, re-read the zone before deciding whether to retry.
 
 Official references: [API introduction](https://www.namecheap.com/support/api/intro/), [getHosts](https://www.namecheap.com/support/api/methods/domains-dns/get-hosts/), [setHosts](https://www.namecheap.com/support/api/methods/domains-dns/set-hosts/), and [getList](https://www.namecheap.com/support/api/methods/domains-dns/get-list/).
+
+## FAQ
+
+### Why does the Namecheap API require BasicDNS?
+
+Namecheap's `getHosts` and `setHosts` commands only work on domains registered at Namecheap that use its free BasicDNS nameservers. Namecheap rejects DNS API edits on domains using PremiumDNS, FreeDNS, Cloudflare, or another DNS host. Call `dns.getZone()` first. `authoritative` is `true` only when Namecheap's `getList` response sets `IsUsingOurDNS="true"`. Reading or writing host records for a domain off BasicDNS fails with `INVALID_CONFIGURATION`, and the adapter never switches nameservers for you.
+
+### How do I set DNS records with the Namecheap API without losing existing records?
+
+Namecheap's `setHosts` command replaces the domain's full host list on every write, so sending only new records deletes existing ones. Pass the records you want to `dns.ensureRecords()` or `dns.applyDomainRecords()`. The adapter calls `getHosts`, merges your additions while keeping unrelated records and the returned email mode (`EmailType`), writes the full list with `setHosts`, and runs a verification read.
+
+```ts title="namecheap-records.ts"
+import { createDnsClient } from "@opencoredev/domain-sdk";
+import { namecheap } from "@opencoredev/domain-sdk/namecheap";
+
+const dns = createDnsClient({
+  provider: namecheap({
+    apiUser: process.env.NAMECHEAP_API_USER!,
+    apiKey: process.env.NAMECHEAP_API_KEY!,
+    clientIp: process.env.NAMECHEAP_CLIENT_IP!,
+  }),
+});
+
+await dns.ensureRecords(
+  [{ type: "TXT", name: "_verify.customer.co.uk", value: "verification-token-123" }],
+  { zone: "customer.co.uk" },
+);
+```
+
+### What are Namecheap's API access and IP whitelisting requirements?
+
+Production API access requires an eligible Namecheap account: at least 20 domains in the account, at least $50 in account balance, at least $50 spent in the last 2 years, or any SSL purchase ([API FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/), checked 2026-12-09). You must also whitelist at least one IPv4 address in Namecheap's API settings and pass that address as `clientIp` ([API introduction](https://www.namecheap.com/support/api/intro/), Wayback Machine snapshot 2026-12-07, read 2026-12-09). A non-IPv4 `clientIp` throws `INVALID_CONFIGURATION` locally, and an unwhitelisted IP returns `PERMISSION_DENIED`.
+
+### How do I test Namecheap DNS writes in the sandbox?
+
+Create a separate account on Namecheap's sandbox environment, enable API access and whitelist your IPv4 address there, then pass `sandbox: true` to `namecheap()`. The adapter switches requests from `https://api.namecheap.com/xml.response` to `https://api.sandbox.namecheap.com/xml.response`. Sandbox accounts have no production eligibility requirements ([API introduction](https://www.namecheap.com/support/api/intro/), Wayback Machine snapshot 2026-12-07, read 2026-12-09).

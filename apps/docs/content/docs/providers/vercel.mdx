@@ -59,7 +59,7 @@ Many projects show `76.76.21.21`, and newer projects can show an address such as
 
 ### How many custom domains can a Vercel project have?
 
-50 on Hobby. Pro and Enterprise projects have no fixed limit, but Vercel applies soft limits of 100,000 and 1,000,000 domains per project to prevent abuse and raises them on request. The REST API also has rate limits: 100 project-domain adds, updates and removals combined per minute for each owner, and 100 verification calls per minute for each user ([limits](https://vercel.com/docs/limits), checked 2026-12-04). [Vercel Platforms Starter Kit: add customer custom domains](/blog/vercel-platforms-custom-domains) shows a multi-tenant flow built on one project.
+50 on Hobby. Pro and Enterprise projects have no fixed limit, but Vercel applies soft limits of 100,000 and 1,000,000 domains per project to prevent abuse and raises them on request. Vercel's docs publish two rate-limit sets for domain endpoints (checked 2026-12-09). The [REST API limits table](https://vercel.com/docs/limits) lists 100 project-domain adds, updates and removals combined per minute per owner, 100 verification calls per minute per user, and 500 domain reads or config lookups per minute per user. The [multi-tenant platforms limits page](https://vercel.com/docs/platforms/multi-tenant-platforms/limits) lists 100 domain additions, 50 verifications and 100 removals per hour per team. Budget tenant-onboarding queues for the lower hourly figures and retry `RATE_LIMITED` errors after `retryAfter`. [Add custom domains for tenants on Vercel](/blog/vercel-platforms-custom-domains) shows a multi-tenant flow built on one project.
 
 ### Why does Vercel ask for a TXT record?
 
