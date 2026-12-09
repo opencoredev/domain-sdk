@@ -3,7 +3,7 @@ title: "Porkbun DNS records: the TypeScript adapter"
 description: "Write Porkbun DNS records (A, AAAA, CNAME, ALIAS, TXT, CAA) from TypeScript: API keys, per-domain API Access, nameserver checks, TTLs from 600 seconds, and errors."
 ---
 
-The Porkbun API can write DNS records for a domain in your account once you create an API key pair and turn on **API Access** for that domain. The records only take effect while the domain uses Porkbun's nameservers: Porkbun keeps a zone even when a domain is delegated elsewhere, so a write there succeeds and public DNS doesn't change. The `porkbun` adapter checks delegation with `getZone()`, reads records with `/dns/retrieve`, creates them with `/dns/create`, and deletes only the record IDs it selected.
+The Porkbun API can write DNS records for a domain in your account once you create an API key pair and turn on **API Access** for that domain. The records only take effect while the domain uses Porkbun's nameservers: Porkbun keeps a zone even when a domain is delegated elsewhere, so a write there succeeds and public DNS doesn't change. The `porkbun` adapter checks delegation with `getZone()`, reads records with `/dns/retrieve`, creates them with `/dns/create`, and deletes only the record IDs it selected. To see where this adapter fits next to DNSControl, octoDNS, libdns and Lexicon, read [the tools for managing DNS records from code](/blog/manage-dns-records-from-code).
 
 ## Credentials and scope
 
@@ -62,3 +62,38 @@ Invalid keys produce `AUTHENTICATION_FAILED`. Missing domain API access or insuf
 Each create request carries a fresh `Idempotency-Key`. A `DUPLICATE_RECORD` response with HTTP 400 is accepted as a successful create. The adapter does not automatically retry requests.
 
 Sandbox API keys beginning with `pk1_sb_` use the same endpoint. For tests, pass a custom `fetch` implementation or override `baseUrl`. Do not send production credentials to an untrusted endpoint.
+
+## FAQ
+
+### How does Porkbun API v3 authentication work?
+
+Calls go to `https://api.porkbun.com/api/json/v3`. With an API key pair, Porkbun accepts the keys as `apikey` and `secretapikey` fields in a JSON `POST` body, or as `X-API-Key` and `X-Secret-API-Key` headers ([Porkbun API docs](https://porkbun.com/api/json/v3/documentation), checked 2026-12-09). Porkbun's [full API reference](https://porkbun.com/llms-full.txt) also lists `Authorization: Bearer` tokens. The `porkbun` adapter uses the key pair and sends both keys in the JSON body of a `POST` on every call, reads included.
+
+### How do I create DNS records with the Porkbun API from TypeScript?
+
+Create a DNS client with the `porkbun` adapter and pass full record names to `ensureRecords()`. It creates only the records that are missing, so running it again changes nothing.
+
+```ts title="porkbun-records.ts"
+import { createDnsClient } from "@opencoredev/domain-sdk";
+import { porkbun } from "@opencoredev/domain-sdk/porkbun";
+
+const dns = createDnsClient({
+  provider: porkbun({
+    apiKey: process.env.PORKBUN_API_KEY!,
+    secretApiKey: process.env.PORKBUN_SECRET_API_KEY!,
+  }),
+});
+
+await dns.ensureRecords(
+  [{ type: "TXT", name: "_verify.customer.com", value: "verification-token-123" }],
+  { zone: "customer.com" },
+);
+```
+
+### Why does Porkbun reject API calls for one of my domains?
+
+API Access is off for that domain, or the key is limited to other domains or permissions. Turn on **API Access** in the domain's settings and check the key's scope. The adapter reports this as `PERMISSION_DENIED`, and a wrong key pair as `AUTHENTICATION_FAILED`.
+
+### Do records written through the Porkbun API work if the domain uses other nameservers?
+
+No. Porkbun keeps a zone for the domain and accepts the write, but public DNS only changes while the domain uses Porkbun's nameservers. Call `dns.getZone()` first: `authoritative` is `true` only when every nameserver ends in `.porkbun.com`.
