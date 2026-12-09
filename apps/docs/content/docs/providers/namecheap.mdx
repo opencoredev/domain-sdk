@@ -102,7 +102,7 @@ await dns.ensureRecords(
 
 ### What are Namecheap's API access and IP whitelisting requirements?
 
-Production API access requires an eligible Namecheap account: at least 20 domains in the account, at least $50 in account balance, or at least $50 spent in the last 2 years ([API FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/), Wayback Machine snapshot 2026-08-26, read 2026-12-09). You must also whitelist at least one IPv4 address in Namecheap's API settings and pass that address as `clientIp` ([API introduction](https://www.namecheap.com/support/api/intro/), Wayback Machine snapshot 2026-12-07, read 2026-12-09). A non-IPv4 `clientIp` throws `INVALID_CONFIGURATION` locally, and an unwhitelisted IP returns `PERMISSION_DENIED`.
+Production API access requires an eligible Namecheap account: at least 20 domains in the account, at least $50 in account balance, at least $50 spent in the last 2 years, or any SSL purchase ([API FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/), checked 2026-12-09). You must also whitelist at least one IPv4 address in Namecheap's API settings and pass that address as `clientIp` ([API introduction](https://www.namecheap.com/support/api/intro/), Wayback Machine snapshot 2026-12-07, read 2026-12-09). A non-IPv4 `clientIp` throws `INVALID_CONFIGURATION` locally, and an unwhitelisted IP returns `PERMISSION_DENIED`.
 
 ### How do I test Namecheap DNS writes in the sandbox?
 
