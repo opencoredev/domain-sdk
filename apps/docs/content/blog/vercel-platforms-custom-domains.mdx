@@ -7,14 +7,14 @@ type: blog
 
 **The best way to add custom domains for tenants on Vercel is the Vercel REST API: attach each tenant's hostname to your one project, show the tenant the DNS record Vercel recommends, and route the hostname to that tenant once Vercel reports it ready.** You keep one deployment, and Vercel issues each custom domain its own certificate. These are the calls, from [Vercel's custom domain docs for platforms](https://vercel.com/docs/platforms/multi-tenant-platforms/configuring-domains), checked 2026-12-09:
 
-| Step             | Vercel API call                                        | What your app does with it                                                                                                            |
-| ---------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Add the domain   | `POST /v10/projects/{idOrName}/domains`                | Sends `{ "name": "app.customer.com" }` and stores the hostname against the tenant                                                     |
-| Show DNS records | `GET /v6/domains/{domain}/config`                      | Shows the rank 1 `recommendedCNAME` for a subdomain, or a `recommendedIPv4` address as an `A` record for a root domain                |
-| Verify           | `POST /v9/projects/{idOrName}/domains/{domain}/verify` | Needed when the domain is already used on another Vercel account: the tenant adds the `TXT` record Vercel returns, then you call this |
-| Remove           | `DELETE /v9/projects/{idOrName}/domains/{domain}`      | Detaches the hostname when the tenant leaves                                                                                          |
+| Step             | Vercel API call                                        | What your app does with it                                                                                                         |
+| ---------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Add the domain   | `POST /v10/projects/{idOrName}/domains`                | Sends `{ "name": "app.customer.com" }` and stores the hostname against the tenant                                                  |
+| Show DNS records | `GET /v6/domains/{domain}/config`                      | Shows the rank 1 `recommendedCNAME` for a subdomain, or a `recommendedIPv4` address as an `A` record for a root domain             |
+| Verify           | `POST /v9/projects/{idOrName}/domains/{domain}/verify` | When the add response has `verified: false`, shows the `TXT` record from its `verification` array, then calls this once it's added |
+| Remove           | `DELETE /v9/projects/{idOrName}/domains/{domain}`      | Detaches the hostname when the tenant leaves                                                                                       |
 
-Once the config call reports `misconfigured: false`, the record is in place and Vercel can issue the certificate. Tenant subdomains like `acme.yourapp.com` are a separate job that one wildcard domain covers. The [Vercel adapter in Domain SDK](/docs/providers/vercel) wraps these calls in `domains.add()`, `domains.verify()` and `waitUntilActive()`, and the rest of this post wires it into the Vercel Platforms Starter Kit.
+Vercel asks for that `TXT` record when the domain is already used on another Vercel account. Treat a domain as live only when it's verified and the config call reports `misconfigured: false`; then Vercel can issue the certificate. Tenant subdomains like `acme.yourapp.com` are a separate job that one wildcard domain covers. The [Vercel adapter in Domain SDK](/docs/providers/vercel) wraps these calls in `domains.add()`, `domains.verify()` and `domains.remove()`, and `domains.waitUntilActive()` polls until the domain is live. The rest of this post wires it into the Vercel Platforms Starter Kit.
 
 The [Vercel Platforms Starter Kit](https://github.com/vercel/platforms) gives every tenant a subdomain of your domain, like `acme.yourapp.com`. It doesn't let a customer bring their own domain, like `app.acme.com`. To add that, you need four things the kit leaves out:
 
@@ -47,7 +47,7 @@ The wildcard and a customer domain are different problems. Vercel issues one wil
 | Certificates               | Issued and renewed automatically | Same                          | Same, plus uploaded custom certificates |
 | Multi-tenant preview URLs  | No                               | No                            | Yes                                     |
 
-Vercel raises the soft limits on request. The domain API also has rate limits per team: 100 domain additions, 50 verifications and 100 removals an hour. A domain that's already used on another Vercel account also needs a `TXT` record at `_vercel.<apex domain>` before Vercel will verify it. A domain that's on another project in your own team can't be added until you remove it from that project; Vercel answers with `domain_already_in_use`, which the SDK reports as a `DOMAIN_CONFLICT` error. Every other domain only needs the routing record.
+Vercel raises the soft limits on request. The domain API also has rate limits per team: 100 domain additions, 50 verifications and 100 removals an hour. A domain that's already used on another Vercel account also needs a `TXT` record at `_vercel.<apex domain>` before Vercel will verify it. A domain that's on another project in your own team can't be added until you remove it from that project; Vercel answers with HTTP `409` ([add a domain endpoint](https://vercel.com/docs/rest-api/projects/add-a-domain-to-a-project)), which the SDK reports as a `DOMAIN_CONFLICT` error. Every other domain only needs the routing record.
 
 ## Add custom domains to the kit
 
