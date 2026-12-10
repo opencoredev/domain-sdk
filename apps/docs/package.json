@@ -32,7 +32,7 @@
     "@types/react-dom": "^19.3.0",
     "astro": "7.4.13",
     "blume": "2.2.7",
-    "oxlint": "^1.72.0",
+    "oxlint": "^1.97.0",
     "typescript": "^6.0.3"
   }
 }

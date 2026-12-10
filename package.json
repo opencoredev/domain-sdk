@@ -34,11 +34,11 @@
     "@types/node": "^22.20.7",
     "happy-dom": "^21.0.4",
     "oxfmt": "^0.57.0",
-    "oxlint": "^1.72.0",
+    "oxlint": "^1.97.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tegami": "1.2.5",
-    "turbo": "^2.10.2",
+    "turbo": "^2.11.14",
     "typescript": "^6"
   },
   "overrides": {
@@ -46,6 +46,7 @@
     "fflate": "0.4.9",
     "nanoid": "3.3.18",
     "postcss": "8.5.33",
+    "postcss-selector-parser": "6.1.6",
     "sharp": "0.35.5",
     "source-map-js": "1.2.2",
     "tinypool": "2.2.0"
