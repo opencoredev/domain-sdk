@@ -38,13 +38,13 @@ Use Domain SDK when your SaaS needs to show exact DNS instructions, track provid
   <Card title="Browse the API reference" href="/docs/api-reference" />
 </CardGroup>
 
-The blog has longer guides with working code: [multi-tenant SaaS custom domains](/blog/custom-domains-for-saas), [Cloudflare for SaaS custom hostnames](/blog/cloudflare-for-saas), [Porkbun DNS API guide](/blog/porkbun-api), and [Namecheap BasicDNS API guide](/blog/namecheap-api).
+The blog has longer guides with working code: [custom domains for SaaS](/blog/custom-domains-for-saas), [Cloudflare for SaaS custom hostnames](/blog/cloudflare-for-saas), [the Porkbun API](/blog/porkbun-api), and [the Namecheap API](/blog/namecheap-api).
 
 ## FAQ
 
 ### Is there a TypeScript library for managing customer custom domains across hosting providers?
 
-Yes. `@opencoredev/domain-sdk` gives you one typed server-side client (`createDomainClient`) for adding, verifying, polling, listing, and removing customer custom domains across Vercel, Cloudflare for SaaS, Railway, Render, Netlify, and bunny.net, plus an offline `memoryProvider()` for tests. It normalizes required DNS records and certificate state so your app code does not depend on one provider API.
+Yes. `@opencoredev/domain-sdk` gives you one typed server-side client (`createDomainClient`) for adding, polling, listing, and removing customer custom domains across Vercel, Cloudflare for SaaS, Railway, Render, Netlify, and bunny.net, plus an offline `memoryProvider()` for tests. Explicit `verify()` calls work on Vercel, Render, and bunny.net, while Cloudflare, Railway, and Netlify report verification through `refresh()` or polling.
 
 ### Which hosting and DNS providers does Domain SDK support?
 
