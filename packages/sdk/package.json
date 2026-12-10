@@ -105,13 +105,13 @@
     "test": "bun test"
   },
   "dependencies": {
-    "tldts": "^7.6.4"
+    "tldts": "^7.6.6"
   },
   "devDependencies": {
     "@domain-sdk/config": "workspace:*",
     "@types/bun": "^1.4.5",
     "@types/node": "^22.20.7",
-    "oxlint": "^1.72.0",
+    "oxlint": "^1.97.0",
     "typescript": "^6.0.0"
   },
   "engines": {
