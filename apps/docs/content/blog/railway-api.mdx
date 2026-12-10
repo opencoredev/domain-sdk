@@ -1,20 +1,29 @@
 ---
 title: "Railway API: add custom domains with GraphQL from TypeScript"
-description: "Use the Railway public GraphQL API to add a custom domain, read its DNS records and certificate status, and remove it from TypeScript, with tokens and rate limits."
+description: "Automate custom domains with Railway's GraphQL API in TypeScript: mutations, DNS and SSL status polling, token headers, rate limits, and plan caps."
 date: 2026-11-10
 type: blog
 ---
 
-The **Railway API** is a GraphQL API at `https://backboard.railway.com/graphql/v2`. It's the same API the Railway dashboard uses, so anything you can click in the dashboard you can do in code. For custom domains, that means four calls:
+**Automate Railway custom domains through its GraphQL API (`https://backboard.railway.com/graphql/v2`) with four calls: `customDomainAvailable`, `customDomainCreate`, `customDomain`, and `customDomainDelete`.** Authenticate with a Bearer account/workspace token or `Project-Access-Token` header, show both returned DNS records, and poll status with backoff.
 
-1. `customDomainAvailable` checks that a hostname can be added.
-2. `customDomainCreate` attaches it to a service and returns the DNS records the customer has to create.
-3. `customDomain` reads the record and certificate status until the domain is live.
-4. `customDomainDelete` removes it.
+- **Token headers:** account and workspace tokens send `Authorization: Bearer <token>`; project tokens send `Project-Access-Token: <token>`.
+- **Domain and API caps (checked 2026-12-10):** Free allows **0** custom domains (100 API req/hr), Trial **1** total, Hobby **2 per service** (1,000 req/hr), and Pro **20 per service** by default (10,000 req/hr, raised on request).
+- **Status gotchas:** GraphQL errors can return HTTP 200 with an `errors` array, and Cloudflare-proxied domains require **Full** SSL/TLS and may never reach `certificateStatus: "ISSUED"`.
 
-This post shows each call with plain `fetch`, covers the token types, the error format and the rate limits you'll hit when you poll, and ends with the same flow in [Domain SDK](/docs)'s Railway adapter. Railway facts come from its [Public API](https://docs.railway.com/integrations/api), [Manage Domains](https://docs.railway.com/integrations/api/manage-domains) and [Working with Domains](https://docs.railway.com/networking/domains/working-with-domains) docs, checked 2026-11-10.
+This post shows each call with plain `fetch`, covers token scopes, GraphQL errors and rate limits, and ends with the same flow in the [Domain SDK documentation](/docs). Railway facts come from its [Public API](https://docs.railway.com/integrations/api), [Manage Domains](https://docs.railway.com/integrations/api/manage-domains), [Working with Domains](https://docs.railway.com/networking/domains/working-with-domains), and [Free Plan](https://docs.railway.com/pricing/free-plan#free-vs-trial) docs, checked 2026-12-10.
 
-If you only need to add one domain by hand, use the dashboard: open the service, go to **Settings → Public Networking → + Custom Domain**, and copy the two records it shows. The API is for apps that add domains for their customers, or for scripts that do it repeatedly. For the dashboard steps and plan limits, see the [Railway custom domains](/docs/providers/railway) docs page.
+If you only need to add one domain by hand, use the dashboard: open the service, go to **Settings → Public Networking → + Custom Domain**, and copy the two records it shows. The API is for apps that add domains for their customers, or for scripts that do it repeatedly. For dashboard steps and SDK options, see the [Railway custom domains](/docs/providers/railway) docs page.
+
+## How do I add a custom domain to a Railway service with the API?
+
+For a non-wildcard, DNS-only (unproxied) hostname, check availability with `customDomainAvailable`, attach it with `customDomainCreate`, show both returned DNS records, and poll `customDomain` until every routing record is `VALID` and `certificateStatus` is `ISSUED`.
+
+1. Create an account, workspace, or project API token and copy your `projectId`, `environmentId`, and `serviceId` from the Railway project.
+2. Call `customDomainAvailable(domain)` against `https://backboard.railway.com/graphql/v2` to confirm the hostname can be attached.
+3. Run `customDomainCreate` with `projectId`, `environmentId`, `serviceId`, and `domain`, then store the returned domain `id`.
+4. Show your customer both the routing target from `status.dnsRecords` and the `TXT` ownership token from `status.verificationToken` (`_railway-verify.<hostname>`). Wildcard domains require an additional unproxied `_acme-challenge` `CNAME` record.
+5. Poll `customDomain(id, projectId)` with backoff until all `dnsRecords` read `VALID` and `certificateStatus` reads `ISSUED`. Domains proxied through Cloudflare (orange cloud) may never reach `ISSUED` and instead encrypt origin traffic with `*.up.railway.app` under Full SSL/TLS.
 
 ## Pick a token
 
@@ -212,20 +221,21 @@ The statuses mean:
 
 Railway issues a Let's Encrypt certificate (ECDSA, 90 days, renewed when 30 days remain) once DNS is right, usually within an hour. DNS changes themselves can take up to 72 hours to propagate worldwide. So don't poll in a tight loop. Check every 30 to 60 seconds while the customer is on the setup page, then back off to every few minutes. A domain behind Cloudflare's proxy (orange cloud) may never get its own Railway certificate, so `certificateStatus` may not reach `ISSUED`. Cloudflare-to-Railway traffic is still encrypted with the default `*.up.railway.app` certificate, but only if the customer sets Cloudflare's SSL/TLS mode to **Full**; Railway warns that Full (Strict) won't work as intended. If you need Railway's certificate, ask those customers to set the record to DNS only (grey cloud).
 
-## Rate limits
+## Rate limits and plan domain caps
 
-Polling eats into Railway's API limits, which depend on your plan:
+Polling eats into Railway's API limits ([Public API docs](https://docs.railway.com/integrations/api), checked 2026-12-10), and each plan caps how many custom domains a service can hold ([Working with Domains](https://docs.railway.com/networking/domains/working-with-domains) and [Free Plan](https://docs.railway.com/pricing/free-plan#free-vs-trial), checked 2026-12-10):
 
-| Plan       | Requests per hour | Requests per second |
-| ---------- | ----------------- | ------------------- |
-| Free       | 100               | not listed          |
-| Hobby      | 1,000             | 10                  |
-| Pro        | 10,000            | 50                  |
-| Enterprise | Custom            | Custom              |
+| Plan       | API requests per hour | API requests per second | Custom domains per service          |
+| ---------- | --------------------- | ----------------------- | ----------------------------------- |
+| Free       | 100                   | not listed              | 0 (no custom domains)               |
+| Trial      | not listed separately | not listed              | 1 total                             |
+| Hobby      | 1,000                 | 10                      | 2                                   |
+| Pro        | 10,000                | 50                      | 20 default (increasable on request) |
+| Enterprise | Custom                | Custom                  | not listed                          |
 
-At 100 requests an hour, a Free-plan backend polling one domain every 30 seconds uses more than its whole budget. Every response carries `X-RateLimit-Remaining` and `X-RateLimit-Reset`, so read them and slow down before you hit a 429. On a 429, wait for `Retry-After`, then back off exponentially.
+The Free plan does not support custom domains, and its 100-request-per-hour API limit leaves almost no room for tight polling loops; custom-domain automation starts on Trial (1 domain) or Hobby (2 per service, 1,000 requests per hour). Responses include `RateLimit-Policy`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers, so read them and slow down before you hit a 429. On a 429, wait for `Retry-After`, then back off exponentially.
 
-Plans also cap the domains themselves: Trial allows 1 custom domain, Hobby 2 per service, and Pro 20 per service by default, raised on request. `customer.com` and `www.customer.com` count as two.
+For domain caps, `customer.com` and `www.customer.com` count as two separate custom domains, and Freenom domains are not supported.
 
 ## List and remove domains
 
@@ -263,7 +273,7 @@ export async function removeCustomDomain(hostname: string): Promise<void> {
 
 ## The same flow with Domain SDK
 
-[Domain SDK](/docs) wraps these calls behind one API for Railway, Vercel, Cloudflare for SaaS, Render, Netlify and bunny.net. Its Railway adapter runs the availability check before creating, finds an existing domain instead of adding it twice, detects GraphQL errors in 200 responses, and maps Railway's statuses onto one `status` field. The required records come back in `domain.records`, routing and ownership together.
+Domain SDK wraps these calls behind one API for Railway, Vercel, Cloudflare for SaaS, Render, Netlify and bunny.net. Its Railway adapter runs the availability check before creating, finds an existing domain instead of adding it twice, detects GraphQL errors in 200 responses, and maps Railway's statuses onto one `status` field. The required records come back in `domain.records`, routing and ownership together.
 
 ```ts title="domains.ts"
 import { createDomainClient } from "@opencoredev/domain-sdk";
@@ -291,7 +301,7 @@ console.log(current.status, current.certificate.status);
 // pending_dns, misconfigured, pending_verification, failed or active
 ```
 
-A few things to know about the adapter in version 0.3:
+A few things to know about the Railway adapter:
 
 - It sends `Authorization: Bearer` by default, which fits workspace and account tokens. For a project token, pass `tokenType: "project"` and it sends the `Project-Access-Token` header instead.
 - The domain only becomes `active` when every routing record is valid and the certificate is `ISSUED`. Railway keeps returning the verification token after setup, so the issued certificate is what proves verification finished.
@@ -316,7 +326,7 @@ Railway routes a custom domain once its CNAME (or flattened root record) and its
 
 ### What are the Railway API rate limits?
 
-As of 2026-11-10, 100 requests per hour on the Free plan, 1,000 per hour and 10 per second on Hobby, and 10,000 per hour and 50 per second on Pro, with custom limits on Enterprise. Responses include `X-RateLimit-Remaining` and `X-RateLimit-Reset` headers, and a 429 includes `Retry-After`.
+As of 2026-12-10, Railway allows 100 requests per hour on Free, 1,000 per hour and 10 per second on Hobby, and 10,000 per hour and 50 per second on Pro, with custom limits on Enterprise. Responses include `RateLimit-Policy`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers, and a 429 includes `Retry-After`.
 
 ### Why does my Railway custom domain return a 404?
 
@@ -324,7 +334,7 @@ A missing TXT verification record is a common cause. Railway won't route traffic
 
 ## Next steps
 
-- [Railway custom domains](/docs/providers/railway): the adapter's options, dashboard steps and plan limits.
-- [Custom domains for SaaS](/blog/custom-domains-for-saas): the whole flow, from DNS records to `Host` routing.
-- [Domain verification with TXT records](/blog/domain-verification): your own tenant-level ownership check on top of Railway's.
-- [Troubleshoot custom domain SSL certificates](/docs/guides/troubleshoot-certificates): what to check when a certificate stays pending.
+- [Multi-tenant custom domain architecture](/blog/custom-domains-for-saas): the full flow, from DNS records to `Host` routing.
+- [TXT ownership checks for tenants](/blog/domain-verification): your own tenant-level verification layer on top of Railway's.
+- [Debugging pending SSL certificates](/docs/guides/troubleshoot-certificates): what to check when certificate issuance stalls.
+- [Vercel tenant custom domains guide](/blog/vercel-platforms-custom-domains): compare Railway's GraphQL flow with Vercel's project-domain API.

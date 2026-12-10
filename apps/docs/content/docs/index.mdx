@@ -1,11 +1,17 @@
 ---
 title: Custom domains and DNS SDK for TypeScript
-description: Add and verify SaaS customer domains on Vercel, Cloudflare for SaaS, Railway, Render, Netlify, and bunny.net. Write DNS records at Porkbun, Namecheap, and Spaceship.
+description: MIT-licensed TypeScript SDK (@opencoredev/domain-sdk) for SaaS custom domains on 6 hosting platforms and DNS writes at Porkbun, Namecheap, and Spaceship.
 ---
 
-Domain SDK handles the custom-domain lifecycle across [Vercel](/docs/providers/vercel), [Cloudflare for SaaS](/docs/providers/cloudflare), [Railway](/docs/providers/railway), [Render](/docs/providers/render), [Netlify](/docs/providers/netlify), and [bunny.net](/docs/providers/bunny). Add a hostname, render customer instructions with [copy-ready React UI components](/docs/components), and track provider state until the domain is ready. You can exercise the whole flow offline with the [in-memory testing provider](/docs/providers/testing).
+`@opencoredev/domain-sdk` is a free, MIT-licensed server-side TypeScript SDK for the SaaS custom-domain lifecycle across [Vercel](/docs/providers/vercel), [Cloudflare for SaaS](/docs/providers/cloudflare), [Railway](/docs/providers/railway), [Render](/docs/providers/render), [Netlify](/docs/providers/netlify), and [bunny.net](/docs/providers/bunny), plus DNS zone writes at [Porkbun](/docs/providers/porkbun), [Namecheap](/docs/providers/namecheap), and [Spaceship](/docs/providers/spaceship). Add a customer hostname, render setup instructions with [copy-ready React UI components](/docs/components), and track provider state until the domain is active. You can exercise the whole flow offline with the [in-memory testing provider](/docs/providers/testing).
 
-Domain SDK works with domains your customers already own. It does not register domain names, check registry availability, or sell domains. Its Cloudflare adapter drives Cloudflare for SaaS custom hostnames, not Cloudflare Registrar.
+It ships as ESM with TypeScript declarations for Node.js 20+ or Bun (Bun is not required) and has no paid plans. Domain SDK works with domains your customers already own: it does not register domain names, check registry availability, run WHOIS or RDAP lookups, or sell domains. Its Cloudflare adapter drives Cloudflare for SaaS custom hostnames, not Cloudflare Registrar.
+
+```bash title="Terminal"
+npm install @opencoredev/domain-sdk
+```
+
+`pnpm add`, `yarn add`, and `bun add` work the same way. Import each provider from its own subpath:
 
 ```ts title="domains.ts"
 import { createDomainClient } from "@opencoredev/domain-sdk";
@@ -33,3 +39,21 @@ Use Domain SDK when your SaaS needs to show exact DNS instructions, track provid
 </CardGroup>
 
 The blog has longer guides with working code: [custom domains for SaaS](/blog/custom-domains-for-saas), [Cloudflare for SaaS custom hostnames](/blog/cloudflare-for-saas), [the Porkbun API](/blog/porkbun-api), and [the Namecheap API](/blog/namecheap-api).
+
+## FAQ
+
+### Is there a TypeScript library for managing customer custom domains across hosting providers?
+
+Yes. `@opencoredev/domain-sdk` gives you one typed server-side client (`createDomainClient`) for adding, polling, listing, and removing customer custom domains across Vercel, Cloudflare for SaaS, Railway, Render, Netlify, and bunny.net, plus an offline `memoryProvider()` for tests. Explicit `verify()` calls work on Vercel, Render, and bunny.net, while Cloudflare, Railway, and Netlify report verification through `refresh()` or polling.
+
+### Which hosting and DNS providers does Domain SDK support?
+
+Six hosting adapters handle custom-domain lifecycles: `@opencoredev/domain-sdk/vercel`, `/cloudflare`, `/railway`, `/render`, `/netlify`, and `/bunny`. Three DNS adapters (`@opencoredev/domain-sdk/porkbun`, `/namecheap`, and `/spaceship`) pair with `createDnsClient()` to write returned `A`, `AAAA`, `CNAME`, `ALIAS`, `TXT`, and `CAA` records into zones you control.
+
+### Does Domain SDK register domains or check domain availability?
+
+No. Domain SDK only attaches and tracks hostnames your customers already own; it does not register domains, run WHOIS or RDAP lookups, or check registry availability. Its Cloudflare adapter drives Cloudflare for SaaS custom hostnames rather than Cloudflare Registrar, and the package is unrelated to blockchain naming SDKs.
+
+### Is Domain SDK free, and what runtimes does it require?
+
+Domain SDK is free and MIT-licensed with no paid tiers, though your underlying hosting or DNS providers apply their own plan limits and fees. It ships as a server-side ESM package with TypeScript declarations and runs on Node.js 20 or later or on Bun.
