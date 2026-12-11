@@ -19,14 +19,14 @@ Removal runs the same list backwards. The hard parts are the certificate and the
 
 The difference between them is who runs the edge that holds the certificates. Your code does the claim, the routing and your own ownership check in every case.
 
-| Approach                                                                    | Who issues certificates                              | Traffic path                                  | What you pay (checked 2026-11-09)                                                                                     | Best when                                                       |
+| Approach                                                                    | Who issues certificates                              | Traffic path                                  | What you pay (checked 2026-12-11)                                                                                     | Best when                                                       |
 | --------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Hosting platform's domain API (Vercel, Render, Railway, Netlify, bunny.net) | The platform                                         | Customer → platform → your app                | Part of your hosting plan, within the plan's domain limits                                                            | Your app already runs on that platform                          |
 | Cloudflare for SaaS                                                         | Cloudflare                                           | Customer → Cloudflare → your origin, anywhere | 100 hostnames included, then $0.10 each a month, up to 50,000 on self-serve plans                                     | You want Cloudflare's edge in front of any origin               |
 | Hosted custom-domain proxy (Approximated, SaaS Custom Domains)              | The proxy service                                    | Customer → proxy → your app, anywhere         | Approximated: $0.25 a domain a month, $50 minimum. SaaS Custom Domains: $29 a month for 100 domains, $0.29 each after | You want no edge code at all, or your host has no domain API    |
 | Your own proxy with on-demand TLS (for example Caddy)                       | Your proxy, through an ACME CA such as Let's Encrypt | Customer → your proxy → your app              | Your servers and your time                                                                                            | You need full control and can run, scale and monitor a TLS edge |
 
-Prices come from each vendor's own page: [Cloudflare for SaaS plans](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) (last updated 2026-08-14), [Approximated pricing](https://approximated.app/pricing/) (reviewed 2026-08-05) and [SaaS Custom Domains pricing](https://saascustomdomains.com/pricing), all read on 2026-11-09. Volume discounts and self-hosted plans are on those pages.
+Prices come from each vendor's own page: [Cloudflare for SaaS plans](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) (last updated 2026-08-14), [Approximated pricing](https://approximated.app/pricing/) (reviewed 2026-08-05) and [SaaS Custom Domains pricing](https://saascustomdomains.com/pricing), all read on 2026-12-11. Approximated's cloud plan also includes 400 GB of bandwidth a month and charges $0.05 a GB past that. Volume discounts and self-hosted plans are on those pages.
 
 ### Hosting platform's domain API
 
@@ -255,7 +255,15 @@ The service at the edge issues a certificate for each hostname once its DNS poin
 
 ### How much do custom domains for SaaS cost?
 
-On a hosting platform's domain API they're usually part of your plan, within its domain limits. As of 2026-11-09, Cloudflare for SaaS includes 100 hostnames and charges $0.10 a month for each one after, Approximated charges $0.25 a domain a month with a $50 monthly minimum, and SaaS Custom Domains charges $29 a month for the first 100 domains and $0.29 for each one after. Running your own proxy costs servers and engineering time.
+On a hosting platform's domain API they're usually part of your plan, within its domain limits. As of 2026-12-11, Cloudflare for SaaS includes 100 hostnames and charges $0.10 a month for each one after, Approximated charges $0.25 a domain a month with a $50 monthly minimum, and SaaS Custom Domains charges $29 a month for the first 100 domains and $0.29 for each one after. Running your own proxy costs servers and engineering time.
+
+### What are the alternatives to Cloudflare for SaaS for custom domains?
+
+There are three, and which one fits depends on where your app runs. If it runs on Vercel, Render, Railway, Netlify or bunny.net, the platform's own domain API already issues certificates for customer hostnames, so you may not need a separate edge at all. If your host has no domain API and you don't want to run TLS yourself, a hosted proxy such as Approximated or SaaS Custom Domains does the same job in front of any host, for a per-domain monthly price. If you want to own the edge, Caddy's on-demand TLS issues a certificate for each customer hostname on its first connection, once your `ask` endpoint approves the name, and you run the servers. Cloudflare for SaaS is still the better pick when you want Cloudflare's CDN and WAF in front of customer traffic.
+
+### SaaS Custom Domains vs Approximated vs building it yourself: which should I pick?
+
+Approximated and SaaS Custom Domains are both hosted proxies: the customer points DNS at the service, it issues the certificate, and it forwards requests to your app on any host. The clearest difference is price. As of 2026-12-11, 100 domains cost $50 a month on Approximated (its $50 minimum covers up to 200 domains) and $29 a month on SaaS Custom Domains. Building it yourself means one of two things. If your app runs on a platform with a domain API or behind Cloudflare for SaaS, you call that API and pay your platform's price, and Domain SDK gives you one TypeScript client for Vercel, Render, Railway, Netlify, bunny.net and Cloudflare for SaaS. Otherwise you run your own TLS proxy, such as Caddy, and pay in servers and on-call time. Pick a hosted proxy when you want no edge code, or when your host has no domain API.
 
 ### Is there an open-source alternative to Approximated or SaaS Custom Domains?
 
