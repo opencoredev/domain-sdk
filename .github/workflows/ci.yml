@@ -8,10 +8,16 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its run in progress; each main run keeps its own group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     name: Check, test, build, and validate registry
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'instabox-large' }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
