@@ -7,7 +7,7 @@ type: blog
 
 The GoDaddy API lives at `https://api.godaddy.com`. For DNS, the current version is Domains API v3: you create a **Personal Access Token** (PAT) on GoDaddy's developer portal, send it as `Authorization: Bearer <token>`, and read and write records at `/v3/domains/zones/{zone}/dns-records`. The old `sso-key` API key still works for the v1 and v2 endpoints, but GoDaddy has scheduled it for deprecation on the Domains APIs, and it doesn't work with v3.
 
-That's a big change from the GoDaddy API most forum threads describe. GoDaddy launched a new developer portal with PATs and a CLI on July 14, 2026, and released Domains API v3 on August 10, 2026. This guide covers the current setup: getting a token, who can use the API, the DNS calls with plain `fetch`, and a small adapter that lets [Domain SDK](/docs) write a hosting platform's records into a GoDaddy zone. Every GoDaddy fact here comes from [developer.godaddy.com](https://developer.godaddy.com/docs/api-users), checked on 2026-10-31.
+That's a big change from the GoDaddy API most forum threads describe. GoDaddy launched a new developer portal with PATs and a CLI on July 14, 2026, and released Domains API v3 on August 10, 2026. This guide covers the current setup: getting a token, who can use the API, the DNS calls with plain `fetch`, and a small adapter that lets [Domain SDK](/docs) write a hosting platform's records into a GoDaddy zone, since its [built-in registrar adapters](/docs/providers) cover Porkbun, Namecheap and Spaceship but not GoDaddy. Every GoDaddy fact here comes from [developer.godaddy.com](https://developer.godaddy.com/docs/api-users), checked on 2026-10-31.
 
 ## API key or Personal Access Token?
 
