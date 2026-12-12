@@ -3,6 +3,8 @@ title: One-click DNS setup component
 description: Send customers from your SaaS domain settings page to a supported DNS provider for reviewed, automatic record configuration.
 ---
 
+`OneClickDnsSetup` renders a controlled React card on your [custom-domain settings page](/docs/guides/custom-domain-settings-page) that lets a customer approve required DNS records at their DNS provider through Domain Connect. Render it only after your server confirms template support for the hostname, and keep [the DNS records table component](./dns-records-table.mdx) ready as the manual fallback.
+
 <OneClickDnsPreview />
 
 ## Install
@@ -52,3 +54,17 @@ Cloudflare is the authoritative DNS provider in the confirmed one-click paths ab
 The Vercel and Railway rows are the platforms' own Domain Connect templates, which only requests signed with Vercel's or Railway's key can use. To offer the button for domains your app adds through their APIs, publish and onboard a template under your own `providerId`; [Domain Connect for SaaS custom domains](/blog/domain-connect) walks through the template, signing key and server code.
 
 Provider references: [Vercel Domain Connect](https://vercel.com/changelog/automated-dns-configuration-with-domain-connect), [Railway one-click domains](https://blog.railway.com/p/one-click-domains), [Cloudflare Domain Connect](https://developers.cloudflare.com/dns/reference/domain-connect/), [Render custom domains](https://render.com/docs/custom-domains), [Netlify external DNS](https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/), and [bunny.net SSL setup](https://docs.bunny.net/cdn/ssl-setup).
+
+## Common questions
+
+### When should I render OneClickDnsSetup instead of DnsRecordsTable?
+
+Render `OneClickDnsSetup` only after your server confirms that the customer's DNS host supports Domain Connect and has onboarded your template. Always keep `DnsRecordsTable` available through `onManualSetup` so customers on other DNS hosts, or anyone who cancels authorization, can copy the required records manually.
+
+### Why can't my app use Vercel's or Railway's built-in Domain Connect templates?
+
+Both `vercel.com.website.json` and `railway.com.custom.json` set `syncPubKeyDomain` to keys held by Vercel or Railway, so a third-party app cannot sign apply URLs for them. To offer one-click setup for domains your app adds through their APIs, publish and onboard a template under your own `providerId` and sign apply URLs on your server.
+
+### Does OneClickDnsSetup make DNS or Domain Connect requests from the browser?
+
+No. The component renders status, loading, error, and button states from props (`domain`, `dnsProvider`, `isConnecting`, `isConnected`, `error`) and calls your `onConnect` handler, which should fetch a short-lived signed authorization URL from your authenticated backend endpoint.

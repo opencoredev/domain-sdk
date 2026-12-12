@@ -7,7 +7,7 @@ type: blog
 
 **Domain Connect** is an open protocol that lets a service ask a domain's DNS provider to add a fixed set of records for the customer, after the customer signs in and approves them. Instead of copying a CNAME and a TXT value into their DNS dashboard, the customer clicks a button in your app, lands on their DNS provider's consent screen, and clicks Confirm. GoDaddy created it, the specification is public on GitHub, and an IETF working group (DCONN) is standardizing it.
 
-Most pages about Domain Connect are written for one side: the spec, the DNS providers' onboarding docs, or a registrar's help article. This post is for the developer of a multi-tenant SaaS app who wants a "set up DNS automatically" button next to the manual records. It covers:
+Most pages about Domain Connect are written for one side: the spec, the DNS providers' onboarding docs, or a registrar's help article. This post is for the developer of a multi-tenant SaaS app who wants a "set up DNS automatically" button next to the manual records on a [custom-domain settings page](/docs/guides/custom-domain-settings-page). It covers:
 
 1. How the synchronous flow works, end to end.
 2. Why you need your own template even if your app runs on Vercel or Railway, which already use Domain Connect.
