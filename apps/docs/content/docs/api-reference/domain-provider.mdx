@@ -15,6 +15,6 @@ interface DomainProvider {
 }
 ```
 
-`ProviderContext` contains only an abort signal and logger. Adapters own fixed API origins and credential-bearing fetch calls.
+`ProviderContext` contains only an abort signal and logger. Adapters own fixed API origins and credential-bearing fetch calls. Keeping platform calls behind one contract lets you swap adapters without rewriting tenant endpoints; see [switching hosting providers safely](../guides/switch-providers.mdx) when moving live hostnames.
 
 Read next: [Contributing](../project/contributing.mdx).
