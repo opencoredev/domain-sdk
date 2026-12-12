@@ -30,7 +30,7 @@ Prices come from each vendor's own page: [Cloudflare for SaaS plans](https://dev
 
 ### Hosting platform's domain API
 
-If your app runs on Vercel, Render, Railway, Netlify or a bunny.net pull zone, the platform already terminates TLS for you. Each one has an API to attach a customer's hostname to your project or service, tell you which DNS records the customer needs, and issue the certificate once DNS resolves. There's no extra hop and usually no extra bill, only plan limits on how many domains a project or service can hold.
+If your app runs on Vercel, Render, Railway, Netlify or a bunny.net pull zone, the platform already terminates TLS for you. Each one has an API to attach a customer's hostname to your project or service, tell you which DNS records the customer needs, and issue the certificate once DNS resolves. There's no extra hop and usually no extra bill, only [plan limits on how many domains](/blog/custom-domain-limits) a project or service can hold.
 
 The catch is that every platform's API is different. Vercel wants a `TXT` record at `_vercel.<apex>` only when another account already uses the domain, Railway always wants a `_railway-verify` `TXT` next to the `CNAME`, Netlify adds hostnames as site aliases, and the status fields don't line up. This is the route Domain SDK covers: one `add`, `refresh`, `verify`, `remove` and `waitUntilActive` API over all of them, with normalized records and statuses. The [providers overview](/docs/providers) lists each adapter.
 
