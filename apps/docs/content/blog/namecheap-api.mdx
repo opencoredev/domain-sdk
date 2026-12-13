@@ -227,7 +227,7 @@ const domain = await domains.add("app.customer.com");
 await dns.applyDomainRecords(domain, { zone: "customer.com" });
 ```
 
-`applyDomainRecords` writes the routing and verification records from the platform's response, and the same code works with the [Cloudflare for SaaS adapter](/docs/providers/cloudflare), [Railway adapter](/docs/providers/railway), [Render adapter](/docs/providers/render), [Netlify adapter](/docs/providers/netlify), and [bunny.net adapter](/docs/providers/bunny). Then follow [polling for certificate activation](/docs/guides/poll-until-active) to know when TLS is ready.
+`applyDomainRecords` writes the routing and verification records from the platform's response, and the same code works with the [Cloudflare for SaaS adapter](/docs/providers/cloudflare), [Railway adapter](/docs/providers/railway), [Render adapter](/docs/providers/render), [Netlify adapter](/docs/providers/netlify), and [bunny.net adapter](/docs/providers/bunny). On bunny.net, call `await domains.verify(domain.hostname)` after the routing record resolves and before polling, because bunny.net requests its certificate only through `verify()` and otherwise stays in `pending_dns`. Then follow [polling for certificate activation](/docs/guides/poll-until-active) to know when TLS is ready.
 
 Domain SDK only writes DNS records. It doesn't register, renew, or price domains, switch nameservers, or search availability at Namecheap; use Namecheap's own `domains.*` commands for that.
 
