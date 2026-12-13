@@ -5,18 +5,32 @@ date: 2026-10-30
 type: blog
 ---
 
-The Namecheap API is an XML API at `https://api.namecheap.com/xml.response`. Every call is one URL with your API user, API key, username, the whitelisted IPv4 address of the caller, and a `Command` such as `namecheap.domains.dns.getHosts`. DNS records are read with `getHosts` and written with `setHosts`, and `setHosts` replaces the domain's whole host list, so a careless write deletes every record you didn't send.
+The Namecheap API is a free XML API at `https://api.namecheap.com/xml.response` for accounts on BasicDNS with a whitelisted IPv4 address. Read host records with `namecheap.domains.dns.getHosts` and write them with `namecheap.domains.dns.setHosts`, always sending back the full host list because `setHosts` replaces the entire zone.
 
-This guide covers each step with working TypeScript: getting API access, the sandbox, the two DNS commands with plain `fetch`, and then [Domain SDK's Namecheap adapter](/docs/providers/namecheap), which does the read, merge, write, and verify cycle for you. Namecheap facts come from its [API introduction](https://www.namecheap.com/support/api/intro/), [setHosts reference](https://www.namecheap.com/support/api/methods/domains-dns/set-hosts/), and [API FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/), checked on 2026-10-30.
+- **Access and limits:** Free API, rate-limited to **50 calls/minute, 700/hour, and 8,000/day** per key; production access requires 20+ domains, $50+ balance, $50+ spent in 2 years, or any SSL purchase ([Namecheap API FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/), checked 2026-12-13).
+- **Safe DNS writes:** Read with `getHosts`, merge your change while preserving `EmailType`, and write back with `setHosts` so existing records stay intact.
+- **Skip raw XML:** Install `@opencoredev/domain-sdk` (`npm install @opencoredev/domain-sdk`) and use [Domain SDK's Namecheap adapter](/docs/providers/namecheap) to handle read-merge-write, per-zone queuing, and post-write checks automatically.
+
+Namecheap API mechanics below come from its [API FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/) (checked 2026-12-13), [API introduction](https://www.namecheap.com/support/api/intro/) (checked 2026-10-30), and [setHosts reference](https://www.namecheap.com/support/api/methods/domains-dns/set-hosts/) (checked 2026-10-30).
+
+## How do you set DNS records with the Namecheap API?
+
+Read the domain's existing records with `namecheap.domains.dns.getHosts`, append or update your record in memory, and POST the complete host list plus the existing `EmailType` to `namecheap.domains.dns.setHosts` from a whitelisted IPv4 address.
+
+1. Confirm the domain uses Namecheap **BasicDNS** nameservers (PremiumDNS, FreeDNS, and external DNS hosts reject API DNS writes).
+2. Enable **Namecheap API Access** in your dashboard, copy your API key, and whitelist your server's static IPv4 egress address.
+3. Send a form-encoded `POST` to `https://api.namecheap.com/xml.response` with `Command=namecheap.domains.dns.getHosts`, `SLD`, `TLD`, credentials, and `ClientIp`, and check `IsUsingOurDNS="true"`.
+4. Parse every `<host>` element and `EmailType`, merge your new or updated record into that full list, and number each entry (`HostName1`, `RecordType1`, `Address1`, `TTL1`, and `MXPref1` for mail).
+5. Send `Command=namecheap.domains.dns.setHosts` with the complete list and `EmailType`, verify `IsSuccess="true"`, and call `getHosts` again to confirm no concurrent writer overwrote the zone.
 
 ## Who can use the Namecheap API
 
-The API is free, but production access isn't open to every account. To turn it on, the account needs at least one of these (Namecheap's [API FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/), checked 2026-12-10):
+The API is free, but production access isn't open to every account. To turn it on, the account needs at least one of these (Namecheap's [API FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/), checked 2026-12-13):
 
-- 20 or more domains in the account
-- at least $50 in the account balance
-- at least $50 spent in the last 2 years
-- any SSL purchase on the account
+- **20 or more domains** in the account
+- **At least $50** in the account balance
+- **At least $50 spent** in the last 2 years
+- **Any SSL purchase** on the account
 
 If you don't qualify, Namecheap says to contact its support team. The sandbox has no requirements, so you can build and test everything before your production account qualifies.
 
@@ -41,7 +55,7 @@ Every request also sends that address as the `ClientIp` parameter. Serverless fu
 
 The sandbox is a separate copy of Namecheap at `https://www.sandbox.namecheap.com`, with its own accounts. Sign up there (your real login doesn't carry over), turn on API access and whitelist an IP the same way, and point your code at `https://api.sandbox.namecheap.com/xml.response`. Domains you register in the sandbox live in the registries' test systems, so you can't delete them later; use throwaway names.
 
-## Every call's parameters
+## Every call's parameters and rate limits
 
 All commands share these global parameters:
 
@@ -59,7 +73,7 @@ Namecheap's examples put everything in the query string, but the key is a secret
 
 Responses are XML. A successful call has `Status="OK"` on the root `ApiResponse` element. A failed one has `Status="ERROR"` and an `<Error Number="...">` element with a message.
 
-The limits are 50 calls a minute, 700 an hour, and 8,000 a day across the whole key.
+Namecheap's general API rate limits are **50 calls per minute**, **700 calls per hour**, and **8,000 calls per day** across the whole key ([Namecheap API FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/), checked 2026-12-13). Because every safe DNS edit makes at least two calls (`getHosts` and `setHosts`, plus a post-write read if you verify), batch record updates for the same domain into one write.
 
 ## Read DNS records with getHosts
 
@@ -182,7 +196,7 @@ const records = await dns.listRecords("example.com");
 
 Record names are full names, not Namecheap's `HostName` form; the adapter converts them. If a record that can't coexist with yours already sits at that name (an old `A` record where you want a CNAME, or a different CNAME target), `ensureRecords` throws `DOMAIN_CONFLICT` instead of replacing it, unless you pass `onConflict: "replace"`. TXT and CAA records with other values aren't conflicts; yours is added beside them. `dns.removeRecords()` deletes only records that exactly match its input.
 
-The adapter writes A, AAAA, ALIAS, CAA, CNAME, and TXT records, with TTLs from 60 to 60,000 seconds (1,800 by default). Errors come back as typed `DomainSdkError` codes: an IP that isn't whitelisted is `PERMISSION_DENIED`, a bad key is `AUTHENTICATION_FAILED`, an unknown domain is `DOMAIN_NOT_FOUND`, a domain off BasicDNS is `INVALID_CONFIGURATION`, and hitting the rate limit is a retryable `RATE_LIMITED`. See [error handling](/docs/concepts/error-handling) for the rest.
+The adapter writes A, AAAA, ALIAS, CAA, CNAME, and TXT records, with TTLs from 60 to 60,000 seconds (1,800 by default). Errors come back as typed `DomainSdkError` codes: an IP that isn't whitelisted is `PERMISSION_DENIED`, a bad key is `AUTHENTICATION_FAILED`, an unknown domain is `DOMAIN_NOT_FOUND`, a domain off BasicDNS is `INVALID_CONFIGURATION`, and hitting the rate limit is a retryable `RATE_LIMITED`. See [typed DomainSdkError handling](/docs/concepts/error-handling) for the rest.
 
 The adapter's queue only covers one adapter instance. Separate processes writing the same domain can still overwrite each other, so keep one DNS writer per zone.
 
@@ -213,7 +227,7 @@ const domain = await domains.add("app.customer.com");
 await dns.applyDomainRecords(domain, { zone: "customer.com" });
 ```
 
-`applyDomainRecords` writes the routing and verification records from the platform's response, and the same code works with the [Cloudflare for SaaS](/docs/providers/cloudflare), [Railway](/docs/providers/railway), [Render](/docs/providers/render), and [Netlify](/docs/providers/netlify) adapters. Then [poll until the domain is active](/docs/guides/poll-until-active) to know when the certificate is ready.
+`applyDomainRecords` writes the routing and verification records from the platform's response, and the same code works with the [Cloudflare for SaaS adapter](/docs/providers/cloudflare), [Railway adapter](/docs/providers/railway), [Render adapter](/docs/providers/render), [Netlify adapter](/docs/providers/netlify), and [bunny.net adapter](/docs/providers/bunny). Then follow [polling for certificate activation](/docs/guides/poll-until-active) to know when TLS is ready.
 
 Domain SDK only writes DNS records. It doesn't register, renew, or price domains, switch nameservers, or search availability at Namecheap; use Namecheap's own `domains.*` commands for that.
 
@@ -221,7 +235,7 @@ Domain SDK only writes DNS records. It doesn't register, renew, or price domains
 
 ### Is the Namecheap API free?
 
-Yes. Namecheap doesn't charge for API use. You need an account that meets one of the access requirements above, and registrations and renewals cost the same as in the dashboard.
+Yes. Namecheap doesn't charge for API use, and general API limits are 50 calls per minute, 700 per hour, and 8,000 per day across the key. You need an account that meets one of the four access requirements above, and registrations and renewals cost the same as in the dashboard.
 
 ### Why does the Namecheap API say my IP is invalid?
 
@@ -243,7 +257,7 @@ Not with a single call. `setHosts` always replaces the full list, so read with `
 
 - [GoDaddy API: API keys and DNS records from TypeScript](/blog/godaddy-api): Personal Access Tokens, the v3 DNS endpoints, and a custom Domain SDK adapter.
 - [Namecheap adapter reference](/docs/providers/namecheap): options, record types, whole-zone writes, and errors.
-- [Porkbun API: create DNS records from TypeScript](/blog/porkbun-api): the same job on a registrar with per-record JSON endpoints.
-- [Namecheap vs Porkbun for developers](/blog/namecheap-vs-porkbun): API access, DNS writes, and testing side by side.
-- [DNS records](/docs/concepts/dns-records): what each record does for a custom domain.
-- [Apex domains and subdomains](/docs/guides/apex-and-subdomains): when you need ALIAS instead of CNAME.
+- [Porkbun JSON DNS API guide](/blog/porkbun-api): the same job on a registrar with per-record JSON endpoints.
+- [Comparing Namecheap and Porkbun APIs](/blog/namecheap-vs-porkbun): API access, DNS writes, and testing side by side.
+- [How custom-domain DNS records work](/docs/concepts/dns-records): what each record does for a custom domain.
+- [Handling apex vs subdomain records](/docs/guides/apex-and-subdomains): when you need ALIAS instead of CNAME.
