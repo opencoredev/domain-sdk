@@ -5,7 +5,7 @@ date: 2026-10-30
 type: blog
 ---
 
-The Namecheap API is a free XML API at `https://api.namecheap.com/xml.response` for accounts on BasicDNS with a whitelisted IPv4 address. Read host records with `namecheap.domains.dns.getHosts` and write them with `namecheap.domains.dns.setHosts`, always sending back the full host list because `setHosts` replaces the entire zone.
+The Namecheap API is a free XML API at `https://api.namecheap.com/xml.response`; its DNS host commands work on domains using Namecheap BasicDNS when called from a whitelisted IPv4 address, with production access gated by account eligibility. Read host records with `namecheap.domains.dns.getHosts` and write them with `namecheap.domains.dns.setHosts`, always sending back the full host list because `setHosts` replaces the entire zone.
 
 - **Access and limits:** Free API, rate-limited to **50 calls/minute, 700/hour, and 8,000/day** per key; production access requires 20+ domains, $50+ balance, $50+ spent in 2 years, or any SSL purchase ([Namecheap API FAQ](https://www.namecheap.com/support/knowledgebase/article.aspx/9739/63/api-faq/), checked 2026-12-13).
 - **Safe DNS writes:** Read with `getHosts`, merge your change while preserving `EmailType`, and write back with `setHosts` so existing records stay intact.
