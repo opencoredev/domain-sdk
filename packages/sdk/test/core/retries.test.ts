@@ -162,6 +162,27 @@ describe("waitUntilActive backoff", () => {
       });
   });
 
+  test("does not start a poll when the last sleep wakes after the deadline", async () => {
+    const memory = memoryProvider({ initialStatus: "active" });
+    const calls = failGets(memory, [rateLimited(500)]);
+    let now = 0;
+    const client = createDomainClient({
+      provider: memory,
+      clock: {
+        now: () => now,
+        async sleep(ms) {
+          now += ms + 1;
+        },
+      },
+    });
+    await client.add("app.customer.com");
+    await expect(
+      client.waitUntilActive("app.customer.com", { timeoutMs: 500, intervalMs: 250 }),
+    ).rejects.toMatchObject({ code: "TIMEOUT" });
+    expect(now).toBe(501);
+    expect(calls()).toBe(1);
+  });
+
   test("shortens the last wait to poll once more at the deadline", async () => {
     const memory = memoryProvider();
     const { sleeps, clock } = fakeClock();

@@ -103,6 +103,25 @@ describe("domain client and memory provider", () => {
     });
   });
 
+  test("verification keeps the ownership subset in sync with the domain records", async () => {
+    const ownership = createMockDnsRecord({
+      type: "TXT",
+      name: "_verify.app.customer.com",
+      value: "proof",
+      purpose: "ownership",
+    });
+    const provider = memoryProvider({ records: [createMockDnsRecord(), ownership] });
+    const client = createDomainClient({ provider });
+    const added = await client.add("app.customer.com");
+    for (const domain of [await client.verify(added.hostname), await client.get(added.hostname)]) {
+      expect(domain.verification.records).toEqual([{ ...ownership, status: "valid" }]);
+      expect(domain.verification.records).toEqual(
+        domain.records.filter((record) => record.purpose === "ownership"),
+      );
+    }
+    expect(added.verification.records).toEqual([ownership]);
+  });
+
   test("paginates", async () => {
     const client = createDomainClient({ provider: memoryProvider() });
     await client.add("a.example.com");
