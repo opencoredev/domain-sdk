@@ -347,11 +347,10 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
           waitRemaining -= step;
         }
       }
-      throw new DomainSdkError(
-        "TIMEOUT",
-        `Timed out waiting for ${normalized} to become active.`,
-        { provider: provider.id, retryable: true },
-      );
+      throw new DomainSdkError("TIMEOUT", `Timed out waiting for ${normalized} to become active.`, {
+        provider: provider.id,
+        retryable: true,
+      });
     },
   };
 }

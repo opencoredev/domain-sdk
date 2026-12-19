@@ -19,7 +19,10 @@ test("Vercel keeps rank-one addresses required regardless of recommendation orde
   for (const ranks of [[2, 1], [1, 2], [2]]) {
     const mock = mockFetch((url) =>
       url.pathname.endsWith("/config")
-        ? json({ misconfigured: true, recommendedIPv4: ranks.map((rank) => ({ rank, value: [value] })) })
+        ? json({
+            misconfigured: true,
+            recommendedIPv4: ranks.map((rank) => ({ rank, value: [value] })),
+          })
         : json({ name, verified: true }),
     );
     const provider = vercel({ token: "fixture", projectId: "fixture", fetch: mock.fetch });

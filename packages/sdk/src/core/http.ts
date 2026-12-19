@@ -96,7 +96,9 @@ export async function readJson(
     const retryable = rateLimited || response.status >= 500;
     throw new DomainSdkError(
       rateLimited ? "RATE_LIMITED" : "REQUEST_FAILED",
-      rateLimited ? "The provider rate limit was reached." : "The provider returned malformed JSON.",
+      rateLimited
+        ? "The provider rate limit was reached."
+        : "The provider returned malformed JSON.",
       {
         provider,
         statusCode: response.status,
