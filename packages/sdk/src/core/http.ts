@@ -92,12 +92,19 @@ export async function readJson(
   try {
     return JSON.parse(rawText) as unknown;
   } catch {
-    throw new DomainSdkError("REQUEST_FAILED", "The provider returned malformed JSON.", {
-      provider,
-      statusCode: response.status,
-      retryable: response.status >= 500,
-      details: { response: redact(rawText) },
-    });
+    const rateLimited = response.status === 429;
+    const retryable = rateLimited || response.status >= 500;
+    throw new DomainSdkError(
+      rateLimited ? "RATE_LIMITED" : "REQUEST_FAILED",
+      rateLimited ? "The provider rate limit was reached." : "The provider returned malformed JSON.",
+      {
+        provider,
+        statusCode: response.status,
+        retryable,
+        retryAfter: retryable ? parseRetryAfter(response.headers.get("retry-after")) : undefined,
+        details: { response: redact(rawText) },
+      },
+    );
   }
 }
 

@@ -311,6 +311,7 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
       const deadline = clock.now() + timeoutMs;
       for (let poll = 0; ; poll += 1) {
         if (polling.signal?.aborted) throw abortedError(provider.id, polling.signal.reason);
+        if (poll > 0 && clock.now() > deadline) break;
         const backoff = Math.min(maxIntervalMs, intervalMs * backoffFactor ** poll);
         const delay = polling.jitter ? backoff / 2 + (Math.random() * backoff) / 2 : backoff;
         let retryAfter = 0;
@@ -338,13 +339,7 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
         }
         const remaining = deadline - clock.now();
         // Shorten the last wait to fit the deadline, but never poll before the provider allows.
-        if (remaining <= 0 || retryAfter > remaining) {
-          throw new DomainSdkError(
-            "TIMEOUT",
-            `Timed out waiting for ${normalized} to become active.`,
-            { provider: provider.id, retryable: true },
-          );
-        }
+        if (remaining <= 0 || retryAfter > remaining) break;
         let waitRemaining = Math.min(Math.max(delay, retryAfter), remaining);
         while (waitRemaining > 0) {
           const step = Math.min(waitRemaining, maxTimerMs);
@@ -352,6 +347,11 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
           waitRemaining -= step;
         }
       }
+      throw new DomainSdkError(
+        "TIMEOUT",
+        `Timed out waiting for ${normalized} to become active.`,
+        { provider: provider.id, retryable: true },
+      );
     },
   };
 }
