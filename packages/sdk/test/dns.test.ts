@@ -36,6 +36,21 @@ describe("DNS record helpers", () => {
 });
 
 describe("createDnsClient", () => {
+  test("reuses an equivalent AAAA record and rejects a different address", async () => {
+    const zone = "example.com";
+    const record = { type: "AAAA" as const, name: "app.example.com", value: "2001:db8::1" };
+    const provider = memoryDnsProvider({ zones: { [zone]: [record] } });
+    const dns = createDnsClient({ provider });
+    const before = provider.records(zone);
+    const expanded = { ...record, value: "2001:0DB8:0:0:0:0:0:1" };
+    expect(sameRecord(record, expanded)).toBe(true);
+    expect(await dns.ensureRecords([expanded], { zone })).toEqual(before);
+    await expect(
+      dns.ensureRecords([{ ...record, value: "2001:db8::2" }], { zone }),
+    ).rejects.toMatchObject({ code: "DOMAIN_CONFLICT" });
+    expect(provider.records(zone)).toEqual(before);
+  });
+
   test("rejects unsupported types and out-of-range TTLs", async () => {
     const dns = createDnsClient({
       provider: memoryDnsProvider({

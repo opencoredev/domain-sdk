@@ -260,6 +260,14 @@ export function canonicalRecordValue(type: string, value: string): string {
   // TXT values are raw text on every supported host; quotes and spacing are part of the data.
   if (upper === "TXT") return value;
   const trimmed = value.trim();
+  if (upper === "AAAA" && /^[\da-f:.]+$/i.test(trimmed)) {
+    try {
+      // The URL parser serializes IPv6 hosts in compressed form, enclosed in brackets.
+      return new URL(`http://[${trimmed}]/`).hostname.slice(1, -1);
+    } catch {
+      // Preserve the text comparison for malformed provider values.
+    }
+  }
   if (upper === "CAA") {
     const caa = parseCaaValue(trimmed);
     return formatCaaValue(caa.flag, caa.tag, caa.value);

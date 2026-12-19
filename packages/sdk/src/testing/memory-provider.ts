@@ -92,6 +92,7 @@ export function memoryProvider(options: MemoryProviderOptions = {}): MemoryProvi
       ...record,
       status: active ? "valid" : record.status,
     }));
+    domain.verification.records = domain.records.filter((record) => record.purpose === "ownership");
     domain.updatedAt = new Date();
   };
   const provider: MemoryProvider = {
