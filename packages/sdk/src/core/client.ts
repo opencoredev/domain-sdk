@@ -1,6 +1,6 @@
 import { abortedError, DomainSdkError, normalizeUnknownError } from "./errors";
-import { normalizeHostname } from "./hostname";
-import { sleep, withRetry } from "./http";
+import { errorForMetrics, hostnameForMetrics, normalizeHostname } from "./hostname";
+import { pendingWrites, sleep, withRetry } from "./http";
 import type { DomainClient, DomainClientOptions, ProviderContext } from "./provider";
 import type {
   Domain,
@@ -67,7 +67,6 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
     warn: (message, meta) => safeLog("warn", message, meta),
     error: (message, meta) => safeLog("error", message, meta),
   };
-  const context = (signal?: AbortSignal): ProviderContext => ({ signal, logger: safeLogger });
   const normalizeInput = (hostname: string) =>
     normalizeHostname(hostname, { allowWildcard: provider.capabilities.wildcardDomains });
   const catchThenable = (value: unknown, onReject: () => void) => {
@@ -95,7 +94,7 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
   const run = async <T>(
     name: DomainOperation,
     hostname: string | undefined,
-    operation: () => Promise<T>,
+    operation: (context: ProviderContext) => Promise<T>,
     signal?: AbortSignal,
     retry = options.retry,
   ): Promise<T> => {
@@ -105,6 +104,7 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
       hostname,
     });
     const started = clock.now();
+    let context: ProviderContext;
     let attempts = 0;
     const finish = (outcome: OperationOutcome) =>
       report({
@@ -119,12 +119,14 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
       const result = await withRetry(
         () => {
           attempts += 1;
-          return operation();
+          context = { signal, logger: safeLogger };
+          return operation(context);
         },
         {
           retry,
           signal,
           sleep: clock.sleep,
+          shouldRetry: () => !pendingWrites.has(context),
           onRetry: (error, attempt, delayMs) =>
             safeLog("warn", "Domain operation will be retried.", {
               provider: provider.id,
@@ -161,11 +163,14 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
     report({
       operation: name,
       provider: provider.id,
-      hostname,
+      hostname:
+        normalized.code === "INVALID_HOSTNAME"
+          ? undefined
+          : hostnameForMetrics(hostname, provider.capabilities.wildcardDomains),
       durationMs: 0,
       attempts: 0,
       outcome: "failure",
-      error: normalized,
+      error: errorForMetrics(normalized),
     });
     throw normalized;
   }
@@ -183,7 +188,7 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
     return run(
       "get",
       normalized,
-      async () => normalize(await provider.get({ hostname: normalized }, context(signal))),
+      async (context) => normalize(await provider.get({ hostname: normalized }, context)),
       signal,
       retry,
     );
@@ -204,7 +209,7 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
       return run(
         "add",
         hostname,
-        async () => normalize(await provider.add({ hostname }, context(signal))),
+        async (context) => normalize(await provider.add({ hostname }, context)),
         signal,
       );
     },
@@ -241,7 +246,7 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
       return run(
         "list",
         undefined,
-        () => list({ limit, cursor: input.cursor }, context(input.signal)),
+        (context) => list({ limit, cursor: input.cursor }, context),
         input.signal,
       );
     },
@@ -267,7 +272,7 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
       return run(
         "verify",
         normalized,
-        async () => normalize(await verify({ hostname: normalized }, context(advanced?.signal))),
+        async (context) => normalize(await verify({ hostname: normalized }, context)),
         advanced?.signal,
       );
     },
@@ -281,7 +286,7 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
       return run(
         "remove",
         normalized,
-        () => provider.remove({ hostname: normalized }, context(advanced?.signal)),
+        (context) => provider.remove({ hostname: normalized }, context),
         advanced?.signal,
       );
     },

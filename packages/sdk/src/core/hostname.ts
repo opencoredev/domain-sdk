@@ -18,7 +18,7 @@ export function normalizeHostname(
   if (!hostname) invalid("the value is empty");
   if (/\s/.test(hostname)) invalid("whitespace is not allowed");
   if (hostname.includes("://")) invalid("protocols are not allowed");
-  if (/[/?#@]/.test(hostname) || hostname.includes(":"))
+  if (/[/\\?#@]/.test(hostname) || hostname.includes(":"))
     invalid("paths, credentials, queries, fragments, and ports are not allowed");
   const wildcard = hostname.startsWith("*.");
   if (wildcard && !options.allowWildcard) invalid("wildcard hostnames are not supported");
@@ -50,4 +50,22 @@ export function normalizeHostname(
     }
   }
   return wildcard ? `*.${ascii}` : ascii;
+}
+
+/** Unsupported operations and empty writes may finish before input validation. */
+export function hostnameForMetrics(input?: string, allowWildcard = false): string | undefined {
+  if (!input) return undefined;
+  try {
+    return normalizeHostname(input, { allowWildcard });
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keep rejected input out of tracing without changing the error returned to the caller. */
+export function errorForMetrics(error: DomainSdkError): DomainSdkError {
+  if (error.code !== "INVALID_HOSTNAME") return error;
+  return new DomainSdkError(error.code, "Invalid hostname.", {
+    details: { reason: error.details?.reason },
+  });
 }

@@ -113,6 +113,39 @@ describe("Railway adapter", () => {
     expect(operation.query).toContain("certificateStatus");
   });
 
+  test("reuses complete matches and fetches details for incomplete Railway rows", async () => {
+    const rows = [
+      summary,
+      { ...details, status: { ...details.status, verificationToken: undefined } },
+      { ...details, status: { ...details.status, verificationToken: null } },
+      { ...details, status: { certificateStatus: "ISSUED" } },
+      { ...details, status: { ...details.status, dnsRecords: [{}] } },
+      { ...details, status: { ...details.status, dnsRecords: [] } },
+      details,
+    ];
+    for (const row of rows) {
+      const mock = mockFetch((_url, init) =>
+        String(init?.body).includes("DomainSdkDomains(")
+          ? json({ data: { domains: { customDomains: [row] } } })
+          : json({ data: { customDomain: details } }),
+      );
+      const client = createDomainClient({
+        provider: railway({
+          token: "token",
+          projectId: "project",
+          environmentId: "environment",
+          serviceId: "service",
+          fetch: mock.fetch,
+        }),
+      });
+      const domain = await client.add(details.domain);
+      expect(domain.records.map((record) => record.type)).toEqual(["CNAME", "TXT"]);
+      expect(await client.get(details.domain)).toEqual(domain);
+      expect(await client.refresh(details.domain)).toEqual(domain);
+      expect(mock.calls).toHaveLength(row === details ? 3 : 6);
+    }
+  });
+
   test("detects GraphQL errors returned with HTTP 200", async () => {
     const mock = setup(true);
     const client = createDomainClient({

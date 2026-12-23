@@ -1,5 +1,12 @@
 import { DomainSdkError } from "../../core/errors";
-import { httpError, isAbortError, readJson, requireString, type Fetch } from "../../core/http";
+import {
+  httpError,
+  isAbortError,
+  providerFetch,
+  readJson,
+  requireString,
+  type Fetch,
+} from "../../core/http";
 import type {
   DomainProvider,
   ProviderContext,
@@ -67,9 +74,9 @@ export function vercel(options: VercelOptions): VercelProvider {
   ): Promise<T | undefined> => {
     let response: Response;
     try {
-      response = await doFetch(`https://api.vercel.com${path}`, {
+      response = await providerFetch(doFetch, `https://api.vercel.com${path}`, {
         ...init,
-        signal: context.signal,
+        context,
         headers: {
           authorization: `Bearer ${token}`,
           "content-type": "application/json",

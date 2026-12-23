@@ -405,6 +405,80 @@ describe("createDnsClient", () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  test("aborted queued writes reject before release and never enter the provider", async () => {
+    const provider = memoryDnsProvider();
+    const { listRecords } = provider;
+    const gate = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
+    const reads: string[] = [];
+    provider.listRecords = async (input, context) => {
+      reads.push(input.zone);
+      if (reads.length === 1) {
+        entered.resolve();
+        await gate.promise;
+      }
+      return listRecords(input, context);
+    };
+    const dns = createDnsClient({ provider });
+    const records = [{ type: "TXT", name: "example.com", value: "first" }] as const;
+    const first = dns.ensureRecords(records);
+    await entered.promise;
+    const controller = new AbortController();
+    const aborted: unknown[] = [];
+    const queued = [dns.ensureRecords, dns.removeRecords].map((operation) =>
+      operation(records, { signal: controller.signal }).catch((error: unknown) =>
+        aborted.push(error),
+      ),
+    );
+    controller.abort();
+    const last = dns.removeRecords(records);
+    await new Promise((resolve) => setImmediate(resolve));
+    const beforeRelease = { aborted: aborted.length, reads: reads.length };
+    gate.resolve();
+    await Promise.all([first, ...queued, last]);
+    expect(beforeRelease).toEqual({ aborted: 2, reads: 1 });
+    expect(aborted).toMatchObject([{ code: "ABORTED" }, { code: "ABORTED" }]);
+    expect(reads).toHaveLength(3);
+    expect(provider.records("example.com")).toEqual([]);
+  });
+
+  test("an in-flight abort waits for rollback before the next write", async () => {
+    const original = { type: "A", name: "example.com", value: "192.0.2.1" } as const;
+    const provider = memoryDnsProvider({ zones: { "example.com": [original] } });
+    const { createRecords } = provider;
+    const controller = new AbortController();
+    const restoring = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    provider.createRecords = async (input, context) => {
+      if (context.signal) controller.abort();
+      else {
+        restoring.resolve();
+        await gate.promise;
+      }
+      return createRecords(input, context);
+    };
+    const dns = createDnsClient({ provider });
+    let settled = false;
+    const first = dns
+      .ensureRecords([{ ...original, value: "192.0.2.2" }], {
+        signal: controller.signal,
+        onConflict: "replace",
+      })
+      .catch((error: unknown) => {
+        settled = true;
+        return error;
+      });
+    await restoring.promise;
+    const next = dns.removeRecords([original]);
+    await new Promise((resolve) => setImmediate(resolve));
+    const settledDuringRestore = settled;
+    gate.resolve();
+    expect(await first).toMatchObject({ code: "ABORTED", details: { restored: true } });
+    await next;
+    expect(settledDuringRestore).toBe(false);
+    expect(provider.records("example.com")).toEqual([]);
+  });
+
   test("serializes concurrent writes to one zone", async () => {
     const provider = memoryDnsProvider();
     const dns = createDnsClient({ provider });

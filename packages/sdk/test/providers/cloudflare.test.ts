@@ -128,6 +128,26 @@ describe("Cloudflare for SaaS adapter", () => {
     expect(mock.calls).toHaveLength(2);
   });
 
+  test("add only repeats the hostname lookup for incomplete matches", async () => {
+    for (const first of [{ ...hostname, ssl: undefined }, { ...hostname, ssl: {} }, hostname]) {
+      let lookups = 0;
+      const mock = mockFetch(() =>
+        json({ success: true, result: [++lookups === 1 ? first : hostname] }),
+      );
+      const client = createDomainClient({
+        provider: cloudflareSaaS({
+          apiToken: "token",
+          zoneId: "zone_123",
+          cnameTarget: "target.example.net",
+          fetch: mock.fetch,
+        }),
+      });
+      const added = await client.add(hostname.hostname);
+      expect(added.records).toHaveLength(3);
+      expect(mock.calls).toHaveLength(first === hostname ? 1 : 2);
+    }
+  });
+
   test("maps structured errors without leaking the token", async () => {
     const mock = mockFetch(() =>
       json({ success: false, errors: [{ code: 9109, message: "Invalid access token" }] }, 403),
@@ -286,6 +306,7 @@ describe("Cloudflare for SaaS adapter", () => {
     });
     const resolved = await raceClient.add("app.customer.com");
     expect(resolved.id).toBe(hostname.id);
+    expect(lookups).toBe(2);
 
     for (const status of [409, 400] as const) {
       const conflictMock = mockFetch((url, init) => {

@@ -19,6 +19,7 @@
     "format": "oxfmt --write .",
     "check": "bun run lint && bun run typecheck && oxfmt --check .",
     "tegami": "node scripts/tegami.mts",
+    "pack:check": "bun run release:build && node scripts/pack-check.mjs",
     "release:check": "turbo run lint check-types test --filter=@opencoredev/domain-sdk",
     "release:build": "bun run --filter @opencoredev/domain-sdk build",
     "release": "bun run release:check && bun run tegami version && bun run release:build && bun run tegami publish && bun run tegami cleanup"

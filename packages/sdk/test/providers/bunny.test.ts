@@ -166,7 +166,18 @@ describe("bunny.net adapter", () => {
   test("verify skips reissuing a certificate the hostname already has", async () => {
     const mock = setup({ hostnames: [{ Value: "app.customer.com", HasCertificate: true }] });
     expect((await client(mock).verify("app.customer.com")).status).toBe("active");
+    expect(mock.calls).toHaveLength(1);
     expect(mock.calls.some((call) => call.url.includes("loadFreeCertificate"))).toBe(false);
+  });
+
+  test("verify rereads a certified hostname after setting force SSL", async () => {
+    const mock = setup();
+    await client(mock, { forceSsl: true }).verify("existing.customer.com");
+    expect(mock.calls.map((call) => new URL(call.url).pathname)).toEqual([
+      "/pullzone/4321",
+      "/pullzone/4321/setForceSSL",
+      "/pullzone/4321",
+    ]);
   });
 
   test("verify uses DNS validation for wildcards and when explicitly allowed", async () => {

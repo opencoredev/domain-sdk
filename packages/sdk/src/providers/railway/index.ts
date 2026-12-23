@@ -1,5 +1,12 @@
 import { DomainSdkError } from "../../core/errors";
-import { httpError, isAbortError, readJson, requireString, type Fetch } from "../../core/http";
+import {
+  httpError,
+  isAbortError,
+  providerFetch,
+  readJson,
+  requireString,
+  type Fetch,
+} from "../../core/http";
 import type { DomainProvider, ProviderContext, ProviderListInput } from "../../core/provider";
 import { deduplicateRecords, fullRecordName } from "../../core/records";
 import type { DnsRecord, Domain, DomainPage } from "../../core/types";
@@ -84,9 +91,10 @@ export function railway(options: RailwayOptions): RailwayProvider {
   ): Promise<T> => {
     let response: Response;
     try {
-      response = await doFetch("https://backboard.railway.com/graphql/v2", {
+      response = await providerFetch(doFetch, "https://backboard.railway.com/graphql/v2", {
         method: "POST",
-        signal: context.signal,
+        context,
+        write: query === DOMAIN_CREATE_MUTATION || query === DOMAIN_DELETE_MUTATION,
         headers: { ...authHeader, "content-type": "application/json" },
         body: JSON.stringify({ query, variables }),
       });
@@ -245,10 +253,32 @@ export function railway(options: RailwayOptions): RailwayProvider {
   };
   const find = async (hostname: string, context: ProviderContext) =>
     (await listRaw(context)).find((item) => item.domain?.toLowerCase() === hostname);
-  const getById = async (id: string, context: ProviderContext) => {
+  const findDomain = async (hostname: string, context: ProviderContext) => {
+    const match = await find(hostname, context);
+    if (!match?.id) return undefined;
+    // The list and detail queries select the same fields, but a partial status
+    // must not hide verification or turn an unknown routing record into an apex.
+    const { certificateStatus, dnsRecords, verificationToken } = match.status ?? {};
+    if (
+      typeof verificationToken === "string" &&
+      verificationToken &&
+      typeof certificateStatus === "string" &&
+      certificateStatus &&
+      Array.isArray(dnsRecords) &&
+      dnsRecords.length > 0 &&
+      dnsRecords.every(
+        (record) =>
+          typeof record?.hostlabel === "string" &&
+          typeof record.requiredValue === "string" &&
+          record.requiredValue &&
+          typeof record.status === "string" &&
+          record.status,
+      )
+    )
+      return normalize(match);
     const data = await graphql<{ customDomain?: RailwayDomain }>(
       DOMAIN_QUERY,
-      { id, projectId },
+      { id: match.id, projectId },
       context,
     );
     if (!data.customDomain)
@@ -267,8 +297,8 @@ export function railway(options: RailwayOptions): RailwayProvider {
       wildcardDomains: false,
     },
     async add({ hostname }, context) {
-      const existing = await find(hostname, context);
-      if (existing?.id) return getById(existing.id, context);
+      const existing = await findDomain(hostname, context);
+      if (existing) return existing;
       const availability = await graphql<{
         customDomainAvailable?: { available?: boolean; message?: string };
       }>(DOMAIN_AVAILABLE_QUERY, { domain: hostname }, context);
@@ -300,14 +330,14 @@ export function railway(options: RailwayOptions): RailwayProvider {
       return normalize(data.customDomainCreate);
     },
     async get({ hostname }, context) {
-      const existing = await find(hostname, context);
-      if (!existing?.id)
+      const existing = await findDomain(hostname, context);
+      if (!existing)
         throw new DomainSdkError(
           "DOMAIN_NOT_FOUND",
           `${hostname} is not configured on this Railway service.`,
           { provider: "railway" },
         );
-      return getById(existing.id, context);
+      return existing;
     },
     async list(input: ProviderListInput, context: ProviderContext): Promise<DomainPage> {
       const cursor = input.cursor;

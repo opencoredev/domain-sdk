@@ -1,5 +1,12 @@
 import { DomainSdkError } from "../../core/errors";
-import { httpError, isAbortError, readJson, requireString, type Fetch } from "../../core/http";
+import {
+  httpError,
+  isAbortError,
+  providerFetch,
+  readJson,
+  requireString,
+  type Fetch,
+} from "../../core/http";
 import type {
   DomainProvider,
   ProviderContext,
@@ -112,9 +119,9 @@ export function cloudflareSaaS(options: CloudflareSaaSOptions): CloudflareSaaSPr
   ): Promise<CfEnvelope<T> | undefined> => {
     let response: Response;
     try {
-      response = await doFetch(`${base}${path}`, {
+      response = await providerFetch(doFetch, `${base}${path}`, {
         ...init,
-        signal: context.signal,
+        context,
         headers: {
           authorization: `Bearer ${apiToken}`,
           "content-type": "application/json",
@@ -305,6 +312,18 @@ export function cloudflareSaaS(options: CloudflareSaaSOptions): CloudflareSaaSPr
       );
     return normalize(found);
   };
+  const findExisting = async (hostname: string, context: ProviderContext) => {
+    const match = await find(hostname, context);
+    if (!match?.id) return undefined;
+    if (
+      typeof match.status === "string" &&
+      match.status &&
+      typeof match.ssl?.status === "string" &&
+      match.ssl.status
+    )
+      return normalize(match);
+    return get({ hostname }, context);
+  };
   return {
     id: "cloudflare",
     capabilities: {
@@ -315,8 +334,8 @@ export function cloudflareSaaS(options: CloudflareSaaSOptions): CloudflareSaaSPr
       wildcardDomains: false,
     },
     async add({ hostname }, context) {
-      const existing = await find(hostname, context);
-      if (existing?.id) return get({ hostname }, context);
+      const existing = await findExisting(hostname, context);
+      if (existing) return existing;
       const ssl = {
         method: options.ssl?.method ?? "txt",
         type: options.ssl?.type ?? "dv",
@@ -341,8 +360,8 @@ export function cloudflareSaaS(options: CloudflareSaaSOptions): CloudflareSaaSPr
           error instanceof DomainSdkError &&
           (error.code === "DOMAIN_CONFLICT" || error.statusCode === 409)
         ) {
-          const sameZone = await find(hostname, context);
-          if (sameZone?.id) return get({ hostname }, context);
+          const sameZone = await findExisting(hostname, context);
+          if (sameZone) return sameZone;
           throw new DomainSdkError(
             "DOMAIN_CONFLICT",
             `${hostname} is already claimed by another Cloudflare for SaaS resource.`,

@@ -1,9 +1,9 @@
 import { getDomain } from "tldts";
 
 import { assertServerEnvironment } from "./client";
-import { DomainSdkError, normalizeUnknownError, safeInstanceOf } from "./errors";
-import { normalizeHostname } from "./hostname";
-import { withRetry } from "./http";
+import { abortedError, DomainSdkError, normalizeUnknownError, safeInstanceOf } from "./errors";
+import { errorForMetrics, hostnameForMetrics, normalizeHostname } from "./hostname";
+import { pendingWrites, withRetry } from "./http";
 import type {
   DnsOperation,
   DnsOperationEvent,
@@ -192,6 +192,8 @@ function invalidRecordValue(message: string, details: Record<string, unknown>): 
 
 /** Convert one internationalized label to its punycode form. */
 function asciiLabel(label: string, name: string, zone: string): string {
+  if (/[/\\?#@:]/.test(label))
+    invalidRecord(`DNS record name ${name} is malformed.`, { name, zone });
   try {
     const ascii = new URL(`http://${label}`).hostname;
     if (!ascii.includes(".")) return ascii;
@@ -362,7 +364,26 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
       });
     return pending;
   };
-  const lock = options.lock ?? memoryLock;
+  const acquire = options.lock ?? memoryLock;
+  const lock = <T>(zone: string, signal: AbortSignal | undefined, task: () => Promise<T>) => {
+    if (!signal) return acquire(zone, task);
+    if (signal.aborted) return Promise.reject(abortedError(provider.id, signal.reason));
+
+    // Cancel only the caller's wait. Keep its place in the queue until the previous
+    // writer finishes, and let a task that has started finish any rollback under lock.
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(abortedError(provider.id, signal.reason));
+      const stopWaiting = () => signal.removeEventListener("abort", onAbort);
+      signal.addEventListener("abort", onAbort, { once: true });
+      const run = async () =>
+        acquire(zone, async () => {
+          stopWaiting();
+          if (signal.aborted) throw abortedError(provider.id, signal.reason);
+          return task();
+        });
+      run().then(resolve, reject).finally(stopWaiting);
+    });
+  };
 
   const report = (event: DnsOperationEvent) => {
     const logHookFailure = () =>
@@ -387,11 +408,12 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
   const run = async <T>(
     name: DnsOperation,
     zone: string,
-    operation: () => Promise<T>,
+    operation: (context: DnsProviderContext) => Promise<T>,
     signal?: AbortSignal,
   ): Promise<T> => {
     safeLog("debug", "DNS operation started.", { provider: provider.id, operation: name, zone });
     const started = performance.now();
+    let ctx: DnsProviderContext;
     let attempts = 0;
     const finish = (outcome: OperationOutcome) =>
       report({
@@ -406,7 +428,8 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
       const result = await withRetry(
         () => {
           attempts += 1;
-          return operation();
+          ctx = context(signal);
+          return operation(ctx);
         },
         {
           retry: options.retry,
@@ -415,6 +438,13 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
           // An add-only write that rolled back cleanly with nothing replaced and no external deletion is safe to retry.
           shouldRetry: (error) => {
             const details = error.details;
+            // Namecheap and Porkbun also report explicit rate limits inside successful HTTP
+            // responses. A rate limit on Namecheap's read after setHosts is marked committed.
+            if (
+              pendingWrites.has(ctx) &&
+              (error.code !== "RATE_LIMITED" || details?.committed === true)
+            )
+              return false;
             if (details === undefined || !Object.hasOwn(details, "restored")) return true;
             const restored = details.restored;
             if (restored === undefined) return true;
@@ -452,7 +482,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
         code: normalized.code,
         retryable: normalized.retryable,
       });
-      finish({ outcome: "failure", error: normalized });
+      finish({ outcome: "failure", error: errorForMetrics(normalized) });
       throw normalized;
     }
   };
@@ -521,11 +551,11 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
     report({
       operation: name,
       provider: provider.id,
-      zone,
+      zone: normalized.code === "INVALID_HOSTNAME" ? "" : (hostnameForMetrics(zone) ?? ""),
       durationMs: 0,
       attempts: 0,
       outcome: "failure",
-      error: normalized,
+      error: errorForMetrics(normalized),
     });
     throw normalized;
   }
@@ -551,7 +581,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
       report({
         operation: "ensureRecords",
         provider: provider.id,
-        zone: options.zone ?? "",
+        zone: hostnameForMetrics(options.zone) ?? "",
         durationMs: 0,
         attempts: 0,
         outcome: "success",
@@ -567,8 +597,8 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
     return run(
       "ensureRecords",
       zone,
-      () =>
-        lock(zone, async () => {
+      (ctx) =>
+        lock(zone, ctx.signal, async () => {
           const wanted = normalizeRecords(records, zone);
           // Reject a self-contradicting request before anything in the zone is touched.
           for (const [index, record] of wanted.entries()) {
@@ -585,14 +615,11 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
           // Adapters fill these in during the writes below; see DnsProviderContext.
           let writeBase: ZoneRecord[] | undefined;
           const notCreated: DnsRecordInput[] = [];
-          const ctx: DnsProviderContext = {
-            ...context(options.signal),
-            onWriteBase: (records) => {
-              writeBase = Array.from(records, (record) => ({ ...record }));
-            },
-            onNotCreated: ({ type, name, value, ttl }) => {
-              notCreated.push({ type, name, value, ttl });
-            },
+          ctx.onWriteBase = (records) => {
+            writeBase = Array.from(records, (record) => ({ ...record }));
+          };
+          ctx.onNotCreated = ({ type, name, value, ttl }) => {
+            notCreated.push({ type, name, value, ttl });
           };
           const existing = await provider.listRecords({ zone }, ctx);
           // Each attempt acquires the lock afresh, so its own detached copy is the only safe baseline.
@@ -796,6 +823,10 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
             // A DNS host can accept a write and still drop, rewrite, or leave a conflict, so check the result.
             after = await provider.listRecords({ zone }, ctx);
           } catch (error) {
+            // Verification can fail inside the adapter or here. Only an acknowledged add
+            // can leave the uncertain-write guard and rely on the clean rollback checks.
+            writeCommitted ||= committedWrite(error);
+            if (writeCommitted) pendingWrites.delete(ctx);
             return restore(
               zone,
               [],
@@ -803,7 +834,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
               error,
               baseline(),
               preExistingWanted,
-              writeCommitted || committedWrite(error),
+              writeCommitted,
               restoreExtras(),
             );
           }
@@ -1162,7 +1193,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
       return run(
         "getZone",
         normalized,
-        () => getZone({ zone: normalized }, context(request?.signal)),
+        (ctx) => getZone({ zone: normalized }, ctx),
         request?.signal,
       );
     },
@@ -1176,7 +1207,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
       return run(
         "listRecords",
         normalized,
-        () => provider.listRecords({ zone: normalized }, context(request?.signal)),
+        (ctx) => provider.listRecords({ zone: normalized }, ctx),
         request?.signal,
       );
     },
@@ -1186,7 +1217,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
         report({
           operation: "removeRecords",
           provider: provider.id,
-          zone: remove.zone ?? "",
+          zone: hostnameForMetrics(remove.zone) ?? "",
           durationMs: 0,
           attempts: 0,
           outcome: "success",
@@ -1202,11 +1233,10 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
       return run(
         "removeRecords",
         zone,
-        () =>
-          lock(zone, async () => {
+        (ctx) =>
+          lock(zone, ctx.signal, async () => {
             const wanted = normalizeRecords(records, zone, true);
             if (!wanted.length) return;
-            const ctx = context(remove.signal);
             const existing = await provider.listRecords({ zone }, ctx);
             const matches = existing.filter(
               (item) => item.editable && wanted.some((record) => sameRecord(item, record)),
