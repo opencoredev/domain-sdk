@@ -116,6 +116,8 @@ describe("Railway adapter", () => {
   test("reuses complete matches and fetches details for incomplete Railway rows", async () => {
     const rows = [
       summary,
+      { ...details, status: { ...details.status, verificationToken: undefined } },
+      { ...details, status: { ...details.status, verificationToken: null } },
       { ...details, status: { certificateStatus: "ISSUED" } },
       { ...details, status: { ...details.status, dnsRecords: [{}] } },
       { ...details, status: { ...details.status, dnsRecords: [] } },

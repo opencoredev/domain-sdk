@@ -482,7 +482,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
         code: normalized.code,
         retryable: normalized.retryable,
       });
-      finish({ outcome: "failure", error: normalized });
+      finish({ outcome: "failure", error: errorForMetrics(normalized) });
       throw normalized;
     }
   };
@@ -820,11 +820,13 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
           try {
             await provider.createRecords({ zone, records: missing }, ctx);
             writeCommitted = true;
-            // The add was acknowledged. A failed verification can retry only after clean rollback.
-            pendingWrites.delete(ctx);
             // A DNS host can accept a write and still drop, rewrite, or leave a conflict, so check the result.
             after = await provider.listRecords({ zone }, ctx);
           } catch (error) {
+            // Verification can fail inside the adapter or here. Only an acknowledged add
+            // can leave the uncertain-write guard and rely on the clean rollback checks.
+            writeCommitted ||= committedWrite(error);
+            if (writeCommitted) pendingWrites.delete(ctx);
             return restore(
               zone,
               [],
@@ -832,7 +834,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
               error,
               baseline(),
               preExistingWanted,
-              writeCommitted || committedWrite(error),
+              writeCommitted,
               restoreExtras(),
             );
           }

@@ -65,7 +65,7 @@ export function hostnameForMetrics(input?: string, allowWildcard = false): strin
 /** Keep rejected input out of tracing without changing the error returned to the caller. */
 export function errorForMetrics(error: DomainSdkError): DomainSdkError {
   if (error.code !== "INVALID_HOSTNAME") return error;
-  return new DomainSdkError(error.code, error.message, {
+  return new DomainSdkError(error.code, "Invalid hostname.", {
     details: { reason: error.details?.reason },
   });
 }

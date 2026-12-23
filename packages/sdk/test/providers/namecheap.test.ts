@@ -238,6 +238,46 @@ describe("namecheap DNS adapter", () => {
     expect(await provider.listRecords({ zone: "example.com" }, context)).toHaveLength(1);
   });
 
+  test("retries a confirmed add after a rate-limited verification and clean rollback", async () => {
+    const api = fake();
+    let limited = false;
+    const provider = namecheap({
+      ...credentials,
+      async fetch(input, init) {
+        if (!limited && api.forms.at(-1)?.get("Command")?.endsWith(".setHosts")) {
+          limited = true;
+          return new Response(null, { status: 429 });
+        }
+        return api.fetch(input, init);
+      },
+    });
+    const client = createDnsClient({ provider, retry: { maxDelayMs: 0 } });
+    const record = { type: "TXT", name: "app.example.com", value: "test" } as const;
+    expect(await client.ensureRecords([record])).toMatchObject([record]);
+    const writes = api.forms.filter((form) => form.get("Command")?.endsWith(".setHosts"));
+    expect(writes.map((form) => form.get("Address1"))).toEqual(["test", null, "test"]);
+  });
+
+  test("a clean rollback cannot authorize replay of an unconfirmed setHosts", async () => {
+    const api = fake();
+    let writes = 0;
+    const provider = namecheap({
+      ...credentials,
+      async fetch(input, init) {
+        const response = await api.fetch(input, init);
+        if (api.forms.at(-1)?.get("Command")?.endsWith(".setHosts") && ++writes === 1)
+          throw new TypeError("socket closed");
+        return response;
+      },
+    });
+    const client = createDnsClient({ provider, retry: { maxDelayMs: 0 } });
+    await expect(
+      client.ensureRecords([{ type: "TXT", name: "app.example.com", value: "test" }]),
+    ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE", details: { restored: true } });
+    expect(writes).toBe(2);
+    expect(await client.listRecords("example.com")).toEqual([]);
+  });
+
   test("verifies additions and preserved records after writing", async () => {
     for (const settings of [{ ignoreWrites: true }, { corruptPreserved: true }]) {
       const api = fake(

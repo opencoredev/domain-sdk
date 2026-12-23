@@ -56,6 +56,35 @@ test("operation events never include unvalidated hostnames or zones", async () =
   }
 });
 
+test.each(["ensureRecords", "removeRecords"] as const)(
+  "%s keeps rejected record names out of tracing and preserves caller diagnostics",
+  async (operation) => {
+    const errors: DomainSdkError[] = [];
+    const client = createDnsClient({
+      provider: memoryDnsProvider(),
+      onOperation(event) {
+        if (event.outcome === "failure") errors.push(event.error);
+      },
+    });
+    const zone = "example.com";
+    for (const name of [
+      "bücher/private-marker.example.com",
+      "bücher\\private-marker.example.com",
+      "private-marker.other.com",
+      "private-marker..example.com",
+      "private-marker." + "a".repeat(60).concat(".").repeat(4) + zone,
+    ]) {
+      await expect(
+        client[operation]([{ type: "TXT", name, value: "test" }], { zone }),
+      ).rejects.toMatchObject({ code: "INVALID_HOSTNAME", details: { name, zone } });
+      const error = errors.pop();
+      expect(error?.code).toBe("INVALID_HOSTNAME");
+      expect(error?.message).not.toContain("private-marker");
+      expect(JSON.stringify(error)).not.toContain("private-marker");
+    }
+  },
+);
+
 test("unsupported calls and empty writes retain only normalized identifiers", async () => {
   const provider = memoryProvider();
   const hosts: (string | undefined)[] = [];

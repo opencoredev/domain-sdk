@@ -190,6 +190,26 @@ test("a lost DNS create response does not send another create with a fresh idemp
   expect(creates).toBe(1);
 });
 
+test("a redirected Porkbun create can already have applied and needs rollback", async () => {
+  let present = false;
+  let creates = 0;
+  const client = porkbunClient(({ pathname }) => {
+    if (pathname.includes("/create/")) {
+      creates++;
+      present = true;
+      return Response.redirect("https://example.com/redirect", 307);
+    }
+    if (pathname.endsWith("/delete/example.com/1")) present = false;
+    return json({ status: "SUCCESS", records: present ? [existing] : [] });
+  });
+  await expect(client.ensureRecords([record])).rejects.toMatchObject({
+    code: "REQUEST_FAILED",
+    statusCode: 307,
+    details: { restored: true },
+  });
+  expect({ creates, present }).toEqual({ creates: 1, present: false });
+});
+
 test("a confirmed add can retry after verification fails and rollback succeeds", async () => {
   let present = false;
   let reads = 0;

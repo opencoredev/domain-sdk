@@ -156,7 +156,8 @@ export function porkbun(options: PorkbunOptions): DnsProvider {
         retryable: failure.retryable || code === "RATE_LIMITED",
         retryAfter: failure.retryAfter,
       });
-      if (response.status < 500) errorReplies.add(rejection);
+      // rejectedByHost already covers 4xx. A redirect says nothing about the write.
+      if (response.ok) errorReplies.add(rejection);
       throw rejection;
     }
     if (body?.status !== "SUCCESS") throw malformedResponse();

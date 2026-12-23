@@ -258,8 +258,10 @@ export function railway(options: RailwayOptions): RailwayProvider {
     if (!match?.id) return undefined;
     // The list and detail queries select the same fields, but a partial status
     // must not hide verification or turn an unknown routing record into an apex.
-    const { certificateStatus, dnsRecords } = match.status ?? {};
+    const { certificateStatus, dnsRecords, verificationToken } = match.status ?? {};
     if (
+      typeof verificationToken === "string" &&
+      verificationToken &&
       typeof certificateStatus === "string" &&
       certificateStatus &&
       Array.isArray(dnsRecords) &&
