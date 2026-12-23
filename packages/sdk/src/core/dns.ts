@@ -1,7 +1,7 @@
 import { getDomain } from "tldts";
 
 import { assertServerEnvironment } from "./client";
-import { DomainSdkError, normalizeUnknownError, safeInstanceOf } from "./errors";
+import { abortedError, DomainSdkError, normalizeUnknownError, safeInstanceOf } from "./errors";
 import { errorForMetrics, hostnameForMetrics, normalizeHostname } from "./hostname";
 import { pendingWrites, withRetry } from "./http";
 import type {
@@ -364,7 +364,26 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
       });
     return pending;
   };
-  const lock = options.lock ?? memoryLock;
+  const acquire = options.lock ?? memoryLock;
+  const lock = <T>(zone: string, signal: AbortSignal | undefined, task: () => Promise<T>) => {
+    if (!signal) return acquire(zone, task);
+    if (signal.aborted) return Promise.reject(abortedError(provider.id, signal.reason));
+
+    // Cancel only the caller's wait. Keep its place in the queue until the previous
+    // writer finishes, and let a task that has started finish any rollback under lock.
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(abortedError(provider.id, signal.reason));
+      const stopWaiting = () => signal.removeEventListener("abort", onAbort);
+      signal.addEventListener("abort", onAbort, { once: true });
+      const run = async () =>
+        acquire(zone, async () => {
+          stopWaiting();
+          if (signal.aborted) throw abortedError(provider.id, signal.reason);
+          return task();
+        });
+      run().then(resolve, reject).finally(stopWaiting);
+    });
+  };
 
   const report = (event: DnsOperationEvent) => {
     const logHookFailure = () =>
@@ -579,7 +598,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
       "ensureRecords",
       zone,
       (ctx) =>
-        lock(zone, async () => {
+        lock(zone, ctx.signal, async () => {
           const wanted = normalizeRecords(records, zone);
           // Reject a self-contradicting request before anything in the zone is touched.
           for (const [index, record] of wanted.entries()) {
@@ -1213,7 +1232,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
         "removeRecords",
         zone,
         (ctx) =>
-          lock(zone, async () => {
+          lock(zone, ctx.signal, async () => {
             const wanted = normalizeRecords(records, zone, true);
             if (!wanted.length) return;
             const existing = await provider.listRecords({ zone }, ctx);
