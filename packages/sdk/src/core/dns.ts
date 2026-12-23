@@ -423,9 +423,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
             // responses. A rate limit on Namecheap's read after setHosts is marked committed.
             if (
               pendingWrites.has(ctx) &&
-              (error.code !== "RATE_LIMITED" ||
-                details?.committed === true ||
-                (name === "removeRecords" && error.statusCode !== 200))
+              (error.code !== "RATE_LIMITED" || details?.committed === true)
             )
               return false;
             if (details === undefined || !Object.hasOwn(details, "restored")) return true;

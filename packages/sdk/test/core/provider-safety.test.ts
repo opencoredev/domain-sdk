@@ -219,3 +219,30 @@ test("a DNS delete explicitly rate limited in a 200 reply still retries", async 
   await client.removeRecords([record]);
   expect(deletes).toBe(2);
 });
+
+test("Porkbun re-reads the zone after a 429 partway through removal", async () => {
+  const cname = { id: "2", name: "www", type: "CNAME", content: "edge.example.net", ttl: 600 };
+  let records = [cname, existing];
+  let limited = false;
+  const calls: string[] = [];
+  const client = porkbunClient(({ pathname }) => {
+    if (!pathname.includes("/delete/")) {
+      calls.push("list");
+      return json({ status: "SUCCESS", records });
+    }
+    const id = pathname.split("/").at(-1);
+    calls.push(`delete ${id}`);
+    if (id === existing.id && !limited) {
+      limited = true;
+      return json({ status: "ERROR" }, 429, { "retry-after": "1" });
+    }
+    records = records.filter((item) => item.id !== id);
+    return json({ status: "SUCCESS" });
+  });
+  await client.removeRecords([
+    { type: "CNAME", name: "www.example.com", value: cname.content },
+    record,
+  ]);
+  expect(calls).toEqual(["list", "delete 2", "delete 1", "list", "delete 1"]);
+  expect(records).toEqual([]);
+});
