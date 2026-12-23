@@ -253,10 +253,30 @@ export function railway(options: RailwayOptions): RailwayProvider {
   };
   const find = async (hostname: string, context: ProviderContext) =>
     (await listRaw(context)).find((item) => item.domain?.toLowerCase() === hostname);
-  const getById = async (id: string, context: ProviderContext) => {
+  const findDomain = async (hostname: string, context: ProviderContext) => {
+    const match = await find(hostname, context);
+    if (!match?.id) return undefined;
+    // The list and detail queries select the same fields, but a partial status
+    // must not hide verification or turn an unknown routing record into an apex.
+    const { certificateStatus, dnsRecords } = match.status ?? {};
+    if (
+      typeof certificateStatus === "string" &&
+      certificateStatus &&
+      Array.isArray(dnsRecords) &&
+      dnsRecords.length > 0 &&
+      dnsRecords.every(
+        (record) =>
+          typeof record?.hostlabel === "string" &&
+          typeof record.requiredValue === "string" &&
+          record.requiredValue &&
+          typeof record.status === "string" &&
+          record.status,
+      )
+    )
+      return normalize(match);
     const data = await graphql<{ customDomain?: RailwayDomain }>(
       DOMAIN_QUERY,
-      { id, projectId },
+      { id: match.id, projectId },
       context,
     );
     if (!data.customDomain)
@@ -275,8 +295,8 @@ export function railway(options: RailwayOptions): RailwayProvider {
       wildcardDomains: false,
     },
     async add({ hostname }, context) {
-      const existing = await find(hostname, context);
-      if (existing?.id) return getById(existing.id, context);
+      const existing = await findDomain(hostname, context);
+      if (existing) return existing;
       const availability = await graphql<{
         customDomainAvailable?: { available?: boolean; message?: string };
       }>(DOMAIN_AVAILABLE_QUERY, { domain: hostname }, context);
@@ -308,14 +328,14 @@ export function railway(options: RailwayOptions): RailwayProvider {
       return normalize(data.customDomainCreate);
     },
     async get({ hostname }, context) {
-      const existing = await find(hostname, context);
-      if (!existing?.id)
+      const existing = await findDomain(hostname, context);
+      if (!existing)
         throw new DomainSdkError(
           "DOMAIN_NOT_FOUND",
           `${hostname} is not configured on this Railway service.`,
           { provider: "railway" },
         );
-      return getById(existing.id, context);
+      return existing;
     },
     async list(input: ProviderListInput, context: ProviderContext): Promise<DomainPage> {
       const cursor = input.cursor;

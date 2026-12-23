@@ -300,7 +300,9 @@ export function bunny(options: BunnyOptions): BunnyProvider {
       };
     },
     async verify({ hostname }, context) {
-      const existing = requireHostname(await getPullZone(context), hostname);
+      const zone = await getPullZone(context);
+      const existing = requireHostname(zone, hostname);
+      if (existing.HasCertificate === true && !options.forceSsl) return normalize(existing, zone);
 
       if (existing.HasCertificate !== true) {
         const query = new URLSearchParams({ hostname });
