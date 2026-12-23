@@ -51,3 +51,21 @@ export function normalizeHostname(
   }
   return wildcard ? `*.${ascii}` : ascii;
 }
+
+/** Unsupported operations and empty writes may finish before input validation. */
+export function hostnameForMetrics(input?: string, allowWildcard = false): string | undefined {
+  if (!input) return undefined;
+  try {
+    return normalizeHostname(input, { allowWildcard });
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keep rejected input out of tracing without changing the error returned to the caller. */
+export function errorForMetrics(error: DomainSdkError): DomainSdkError {
+  if (error.code !== "INVALID_HOSTNAME") return error;
+  return new DomainSdkError(error.code, error.message, {
+    details: { reason: error.details?.reason },
+  });
+}

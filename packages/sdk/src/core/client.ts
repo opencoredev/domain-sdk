@@ -1,5 +1,5 @@
 import { abortedError, DomainSdkError, normalizeUnknownError } from "./errors";
-import { normalizeHostname } from "./hostname";
+import { errorForMetrics, hostnameForMetrics, normalizeHostname } from "./hostname";
 import { pendingWrites, sleep, withRetry } from "./http";
 import type { DomainClient, DomainClientOptions, ProviderContext } from "./provider";
 import type {
@@ -163,11 +163,14 @@ export function createDomainClient(options: DomainClientOptions): DomainClient {
     report({
       operation: name,
       provider: provider.id,
-      hostname,
+      hostname:
+        normalized.code === "INVALID_HOSTNAME"
+          ? undefined
+          : hostnameForMetrics(hostname, provider.capabilities.wildcardDomains),
       durationMs: 0,
       attempts: 0,
       outcome: "failure",
-      error: normalized,
+      error: errorForMetrics(normalized),
     });
     throw normalized;
   }

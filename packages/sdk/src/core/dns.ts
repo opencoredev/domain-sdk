@@ -2,7 +2,7 @@ import { getDomain } from "tldts";
 
 import { assertServerEnvironment } from "./client";
 import { DomainSdkError, normalizeUnknownError, safeInstanceOf } from "./errors";
-import { normalizeHostname } from "./hostname";
+import { errorForMetrics, hostnameForMetrics, normalizeHostname } from "./hostname";
 import { pendingWrites, withRetry } from "./http";
 import type {
   DnsOperation,
@@ -532,11 +532,11 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
     report({
       operation: name,
       provider: provider.id,
-      zone,
+      zone: normalized.code === "INVALID_HOSTNAME" ? "" : (hostnameForMetrics(zone) ?? ""),
       durationMs: 0,
       attempts: 0,
       outcome: "failure",
-      error: normalized,
+      error: errorForMetrics(normalized),
     });
     throw normalized;
   }
@@ -562,7 +562,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
       report({
         operation: "ensureRecords",
         provider: provider.id,
-        zone: options.zone ?? "",
+        zone: hostnameForMetrics(options.zone) ?? "",
         durationMs: 0,
         attempts: 0,
         outcome: "success",
@@ -1196,7 +1196,7 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
         report({
           operation: "removeRecords",
           provider: provider.id,
-          zone: remove.zone ?? "",
+          zone: hostnameForMetrics(remove.zone) ?? "",
           durationMs: 0,
           attempts: 0,
           outcome: "success",
