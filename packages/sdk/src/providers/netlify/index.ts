@@ -1,7 +1,14 @@
 import { getDomain } from "tldts";
 
 import { abortedError, DomainSdkError } from "../../core/errors";
-import { httpError, isAbortError, readJson, requireString, type Fetch } from "../../core/http";
+import {
+  httpError,
+  isAbortError,
+  providerFetch,
+  readJson,
+  requireString,
+  type Fetch,
+} from "../../core/http";
 import type {
   DomainProvider,
   ProviderContext,
@@ -88,9 +95,9 @@ export function netlify(options: NetlifyOptions): NetlifyProvider {
   ): Promise<T | undefined> => {
     let response: Response;
     try {
-      response = await doFetch(`https://api.netlify.com/api/v1${path}`, {
+      response = await providerFetch(doFetch, `https://api.netlify.com/api/v1${path}`, {
         ...init,
-        signal: context.signal,
+        context,
         headers: {
           accept: "application/json",
           authorization: `Bearer ${accessToken}`,

@@ -12,6 +12,7 @@ import {
   httpError,
   isAbortError,
   isResponseTooLarge,
+  providerFetch,
   readJson,
   rejectedByHost,
   requireString,
@@ -160,9 +161,9 @@ export function spaceship(options: SpaceshipOptions): DnsProvider {
   ): Promise<T> => {
     let response: Response;
     try {
-      response = await doFetch(`${baseUrl}${path}`, {
+      response = await providerFetch(doFetch, `${baseUrl}${path}`, {
         ...init,
-        signal: context.signal,
+        context,
         headers: {
           "X-API-Key": apiKey,
           "X-API-Secret": apiSecret,

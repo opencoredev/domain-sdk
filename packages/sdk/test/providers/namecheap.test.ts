@@ -112,6 +112,7 @@ describe("namecheap DNS adapter", () => {
       url: "https://api.sandbox.namecheap.com/xml.response",
       init: {
         method: "POST",
+        redirect: "manual",
         headers: { accept: "application/xml", "content-type": "application/x-www-form-urlencoded" },
         body: "ApiUser=account&ApiKey=secret-key&UserName=delegated-account&ClientIp=192.0.2.10&Command=namecheap.domains.dns.getList&SLD=example&TLD=co.uk",
         signal: controller.signal,

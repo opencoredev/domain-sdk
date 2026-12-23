@@ -12,6 +12,7 @@ import {
   httpError,
   isAbortError,
   isResponseTooLarge,
+  providerFetch,
   readJson,
   rejectedByHost,
   requireString,
@@ -83,9 +84,10 @@ export function porkbun(options: PorkbunOptions): DnsProvider {
   ): Promise<PorkbunResponse> => {
     let response: Response;
     try {
-      response = await doFetch(`${baseUrl}${path}`, {
+      response = await providerFetch(doFetch, `${baseUrl}${path}`, {
         method: "POST",
-        signal: context.signal,
+        context,
+        write: path.startsWith("/dns/create/") || path.startsWith("/dns/delete/"),
         headers: {
           accept: "application/json",
           "content-type": "application/json",

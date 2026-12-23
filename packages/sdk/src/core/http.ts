@@ -1,7 +1,31 @@
 import { abortedError, DomainSdkError, parseRetryAfter, redact, safeInstanceOf } from "./errors";
+import type { ProviderContext } from "./provider";
 import type { RetryOptions } from "./types";
 
 export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+// Each attempt has its own context. A lost response or a failed follow-up read must
+// not cause the client to repeat a write that the host may already have applied.
+export const pendingWrites = new WeakSet<ProviderContext>();
+
+export async function providerFetch(
+  fetch: Fetch,
+  url: string,
+  { context, write, ...init }: RequestInit & { context: ProviderContext; write?: boolean },
+): Promise<Response> {
+  const mutation = write ?? (init.method !== undefined && init.method !== "GET");
+  const firstWrite = mutation && !pendingWrites.has(context);
+  if (firstWrite) pendingWrites.add(context);
+  const response = await fetch(url, { ...init, signal: context.signal, redirect: "manual" });
+  // A rejection of a later request cannot undo an earlier successful write.
+  if (firstWrite && response.status >= 400 && response.status < 500) pendingWrites.delete(context);
+  // Keep only the status for the adapter's error mapping. Never echo a redirect body or location.
+  if (response.status >= 300 && response.status < 400) {
+    void response.body?.cancel().catch(() => {});
+    return new Response(null, { status: response.status });
+  }
+  return response;
+}
 
 /** Largest response body `readJson()` buffers by default: 8 MiB. */
 export const DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;

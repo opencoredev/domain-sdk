@@ -1,5 +1,12 @@
 import { DomainSdkError } from "../../core/errors";
-import { httpError, isAbortError, readJson, requireString, type Fetch } from "../../core/http";
+import {
+  httpError,
+  isAbortError,
+  providerFetch,
+  readJson,
+  requireString,
+  type Fetch,
+} from "../../core/http";
 import type { DomainProvider, ProviderContext, ProviderListInput } from "../../core/provider";
 import { deduplicateRecords, fullRecordName } from "../../core/records";
 import type { DnsRecord, Domain, DomainPage } from "../../core/types";
@@ -84,9 +91,10 @@ export function railway(options: RailwayOptions): RailwayProvider {
   ): Promise<T> => {
     let response: Response;
     try {
-      response = await doFetch("https://backboard.railway.com/graphql/v2", {
+      response = await providerFetch(doFetch, "https://backboard.railway.com/graphql/v2", {
         method: "POST",
-        signal: context.signal,
+        context,
+        write: query === DOMAIN_CREATE_MUTATION || query === DOMAIN_DELETE_MUTATION,
         headers: { ...authHeader, "content-type": "application/json" },
         body: JSON.stringify({ query, variables }),
       });

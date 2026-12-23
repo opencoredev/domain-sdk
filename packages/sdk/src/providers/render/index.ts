@@ -1,5 +1,12 @@
 import { DomainSdkError } from "../../core/errors";
-import { httpError, isAbortError, readJson, requireString, type Fetch } from "../../core/http";
+import {
+  httpError,
+  isAbortError,
+  providerFetch,
+  readJson,
+  requireString,
+  type Fetch,
+} from "../../core/http";
 import type {
   DomainProvider,
   ProviderContext,
@@ -90,9 +97,9 @@ export function render(options: RenderOptions): RenderProvider {
   ): Promise<T | undefined> => {
     let response: Response;
     try {
-      response = await doFetch(`https://api.render.com/v1${path}`, {
+      response = await providerFetch(doFetch, `https://api.render.com/v1${path}`, {
         ...init,
-        signal: context.signal,
+        context,
         headers: {
           accept: "application/json",
           authorization: `Bearer ${apiKey}`,

@@ -15,7 +15,7 @@ import {
   safeInstanceOf,
   type DomainSdkErrorCode,
 } from "../../core/errors";
-import { isAbortError, requireString, type Fetch } from "../../core/http";
+import { isAbortError, providerFetch, requireString, type Fetch } from "../../core/http";
 import { MAX_XML_BYTES, parseXml, type XmlElement } from "./xml";
 
 export interface NamecheapOptions {
@@ -175,11 +175,12 @@ export function namecheap(options: NamecheapOptions): DnsProvider {
     });
     let response: Response;
     try {
-      response = await doFetch(endpoint, {
+      response = await providerFetch(doFetch, endpoint, {
         method: "POST",
         headers: { accept: "application/xml", "content-type": "application/x-www-form-urlencoded" },
         body: body.toString(),
-        signal: context.signal,
+        context,
+        write: command === "setHosts",
       });
     } catch (error) {
       const aborted = context.signal?.aborted || isAbortError(error);

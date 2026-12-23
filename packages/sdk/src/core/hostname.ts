@@ -18,7 +18,7 @@ export function normalizeHostname(
   if (!hostname) invalid("the value is empty");
   if (/\s/.test(hostname)) invalid("whitespace is not allowed");
   if (hostname.includes("://")) invalid("protocols are not allowed");
-  if (/[/?#@]/.test(hostname) || hostname.includes(":"))
+  if (/[/\\?#@]/.test(hostname) || hostname.includes(":"))
     invalid("paths, credentials, queries, fragments, and ports are not allowed");
   const wildcard = hostname.startsWith("*.");
   if (wildcard && !options.allowWildcard) invalid("wildcard hostnames are not supported");

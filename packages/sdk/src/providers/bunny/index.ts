@@ -1,7 +1,14 @@
 import { getDomain } from "tldts";
 
 import { DomainSdkError } from "../../core/errors";
-import { httpError, isAbortError, readJson, requireString, type Fetch } from "../../core/http";
+import {
+  httpError,
+  isAbortError,
+  providerFetch,
+  readJson,
+  requireString,
+  type Fetch,
+} from "../../core/http";
 import type {
   DomainProvider,
   ProviderContext,
@@ -81,9 +88,10 @@ export function bunny(options: BunnyOptions): BunnyProvider {
   ): Promise<T | undefined> => {
     let response: Response;
     try {
-      response = await doFetch(`https://api.bunny.net${path}`, {
+      response = await providerFetch(doFetch, `https://api.bunny.net${path}`, {
         ...init,
-        signal: context.signal,
+        context,
+        write: init?.method !== undefined || path.startsWith("/pullzone/loadFreeCertificate?"),
         headers: {
           accept: "application/json",
           AccessKey: apiKey,

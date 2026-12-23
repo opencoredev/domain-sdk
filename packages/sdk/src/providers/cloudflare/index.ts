@@ -1,5 +1,12 @@
 import { DomainSdkError } from "../../core/errors";
-import { httpError, isAbortError, readJson, requireString, type Fetch } from "../../core/http";
+import {
+  httpError,
+  isAbortError,
+  providerFetch,
+  readJson,
+  requireString,
+  type Fetch,
+} from "../../core/http";
 import type {
   DomainProvider,
   ProviderContext,
@@ -112,9 +119,9 @@ export function cloudflareSaaS(options: CloudflareSaaSOptions): CloudflareSaaSPr
   ): Promise<CfEnvelope<T> | undefined> => {
     let response: Response;
     try {
-      response = await doFetch(`${base}${path}`, {
+      response = await providerFetch(doFetch, `${base}${path}`, {
         ...init,
-        signal: context.signal,
+        context,
         headers: {
           authorization: `Bearer ${apiToken}`,
           "content-type": "application/json",
