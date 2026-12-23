@@ -23,6 +23,60 @@ const fakeClock = () => {
   };
 };
 
+test("operation events never include unvalidated hostnames or zones", async () => {
+  const events: (DomainOperationEvent | DnsOperationEvent)[] = [];
+  const onOperation = (event: DomainOperationEvent | DnsOperationEvent) => events.push(event);
+  const domains = createDomainClient({ provider: memoryProvider(), onOperation });
+  const dns = createDnsClient({ provider: memoryDnsProvider(), onOperation });
+  const zone = "https://example.com/private-marker?token=demo-marker";
+  const records = [{ type: "TXT", name: "@", value: "test" }] as const;
+  for (const operation of [
+    domains.add,
+    domains.get,
+    domains.refresh,
+    domains.verify,
+    domains.remove,
+  ])
+    await expect(operation(zone)).rejects.toMatchObject({ code: "INVALID_HOSTNAME" });
+  for (const request of [
+    dns.getZone(zone),
+    dns.listRecords(zone),
+    dns.ensureRecords(records, { zone }),
+    dns.removeRecords(records, { zone }),
+  ])
+    await expect(request).rejects.toMatchObject({ code: "INVALID_HOSTNAME" });
+  await dns.ensureRecords([], { zone });
+  await dns.removeRecords([], { zone });
+  expect(events).toHaveLength(11);
+  expect(JSON.stringify(events)).not.toContain("marker");
+  for (const event of events) {
+    expect(event.attempts).toBe(0);
+    if ("zone" in event) expect(event.zone).toBe("");
+    else expect(event.hostname).toBeUndefined();
+  }
+});
+
+test("unsupported calls and empty writes retain only normalized identifiers", async () => {
+  const provider = memoryProvider();
+  const hosts: (string | undefined)[] = [];
+  const domains = createDomainClient({
+    provider: { ...provider, verify: undefined },
+    onOperation: (event) => hosts.push(event.hostname),
+  });
+  const zones: string[] = [];
+  const dns = createDnsClient({
+    provider: memoryDnsProvider({ capabilities: { zoneInfo: false } }),
+    onOperation: (event) => zones.push(event.zone),
+  });
+  for (const zone of ["https://example.com/private", "Example.COM."]) {
+    await expect(domains.verify(zone)).rejects.toMatchObject({ code: "UNSUPPORTED_OPERATION" });
+    await expect(dns.getZone(zone)).rejects.toMatchObject({ code: "UNSUPPORTED_OPERATION" });
+    await dns.ensureRecords([], { zone });
+  }
+  expect(hosts).toEqual([undefined, "example.com"]);
+  expect(zones).toEqual(["", "", "example.com", "example.com"]);
+});
+
 describe("DomainClient onOperation", () => {
   test("reports duration, attempts, and outcome for each operation", async () => {
     const memory = memoryProvider();
