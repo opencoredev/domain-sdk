@@ -31,13 +31,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: bun install --frozen-lockfile
-      - run: bun run check
-      - run: bun run test
-      - run: bun run release:check
-      - run: bun run release:build
-      - run: bun run test:registry
-      - run: bun run registry:validate
-      - run: bun run registry:build
+      # Every check, once each, in the dependency order turbo.json gives them.
+      - run: bun run ci
       - name: Check the committed registry build is current
         run: |
           if ! git diff --exit-code -- apps/docs/public/r; then
@@ -48,8 +43,3 @@ jobs:
             echo "::error::registry:build produced files that are not committed. Run bun run registry:build and commit them."
             exit 1
           fi
-      - run: bun run --filter @domain-sdk/docs check:snippets
-      - run: bun run --filter @domain-sdk/docs validate
-      - run: bun run --filter @domain-sdk/docs build
-      - run: bun apps/docs/scripts/assert-vercel-patch.ts
-      - run: bun run --filter @domain-sdk/docs audit

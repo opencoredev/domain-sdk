@@ -9,6 +9,7 @@
     "check-types": "tsc --noEmit && blume check --isolated",
     "check:snippets": "bun scripts/check-snippets.ts",
     "validate": "blume validate --strict",
+    "assert:build": "bun scripts/assert-vercel-patch.ts",
     "audit": "blume audit",
     "lint": "oxlint",
     "test": "bun test lib integrations"

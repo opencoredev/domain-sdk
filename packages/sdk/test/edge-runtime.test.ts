@@ -54,9 +54,11 @@ describe("edge runtime compatibility of the built package", () => {
       loaded: string[];
       status: string;
       records: number;
+      inferred: string[];
     };
     expect(output.loaded).toHaveLength(11);
     expect(output.status).toBe("active");
     expect(output.records).toBeGreaterThan(0);
+    expect(output.inferred).toEqual(["app.customer.co.uk"]);
   });
 });

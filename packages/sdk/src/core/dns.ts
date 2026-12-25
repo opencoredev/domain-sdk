@@ -1,9 +1,8 @@
-import { getDomain } from "tldts";
-
 import { assertServerEnvironment } from "./client";
 import { abortedError, DomainSdkError, normalizeUnknownError, safeInstanceOf } from "./errors";
 import { errorForMetrics, hostnameForMetrics, normalizeHostname } from "./hostname";
 import { pendingWrites, withRetry } from "./http";
+import { getDomain } from "./public-suffix";
 import type {
   DnsOperation,
   DnsOperationEvent,
@@ -235,9 +234,14 @@ export function relativeRecordName(name: string, zone: string): string {
   return name === zone ? "@" : name.slice(0, -(zone.length + 1));
 }
 
+const normalizeOwnerName = (name: string): string => {
+  const clean = name.trim().toLowerCase();
+  return clean.endsWith(".") ? clean.slice(0, -1) : clean;
+};
+
 /** Convert a zone-relative name (`@`, empty, or `www`) or an FQDN to a lowercase FQDN. */
 export function absoluteRecordName(name: string, zone: string): string {
-  const clean = name.trim().toLowerCase().replace(/\.$/, "");
+  const clean = normalizeOwnerName(name);
   if (!clean || clean === "@" || clean === zone) return zone;
   return clean.endsWith(`.${zone}`) ? clean : `${clean}.${zone}`;
 }
@@ -278,15 +282,17 @@ export function canonicalRecordValue(type: string, value: string): string {
   return trimmed.toLowerCase();
 }
 
-const normalizeOwnerName = (name: string): string => name.trim().toLowerCase().replace(/\.$/, "");
+type RecordData = Pick<ZoneRecord, "type" | "name" | "value">;
 
-/** Whether a zone record and an input record describe the same DNS data, ignoring TTL. */
-export function sameRecord(
-  existing: Pick<ZoneRecord, "type" | "name" | "value">,
-  wanted: Pick<DnsRecordInput, "type" | "name" | "value">,
-): boolean {
-  if (existing.type.toUpperCase() !== wanted.type.toUpperCase()) return false;
-  if (normalizeOwnerName(existing.name) !== normalizeOwnerName(wanted.name)) return false;
+/** Whether two records describe the same DNS data, ignoring TTL. */
+function sameData(existing: RecordData, wanted: RecordData): boolean {
+  if (existing.type !== wanted.type && existing.type.toUpperCase() !== wanted.type.toUpperCase())
+    return false;
+  if (
+    existing.name !== wanted.name &&
+    normalizeOwnerName(existing.name) !== normalizeOwnerName(wanted.name)
+  )
+    return false;
   try {
     return (
       canonicalRecordValue(existing.type, existing.value) ===
@@ -294,6 +300,41 @@ export function sameRecord(
     );
   } catch {
     return existing.value.trim().toLowerCase() === wanted.value.trim().toLowerCase();
+  }
+}
+
+/** Whether a zone record and an input record describe the same DNS data, ignoring TTL. */
+export function sameRecord(
+  existing: Pick<ZoneRecord, "type" | "name" | "value">,
+  wanted: Pick<DnsRecordInput, "type" | "name" | "value">,
+): boolean {
+  return sameData(existing, wanted);
+}
+
+/** Records with the same DNS data always share this key. */
+const recordKey = (record: Pick<ZoneRecord, "type" | "name">): string =>
+  `${normalizeOwnerName(record.name)}\0${record.type.toUpperCase()}`;
+
+/** Matches records one for one. Grouped by key, so a large zone is not scanned for each record. */
+class RecordPool {
+  readonly #groups = new Map<string, ZoneRecord[]>();
+
+  constructor(records: readonly ZoneRecord[]) {
+    for (const record of records) {
+      const key = recordKey(record);
+      const group = this.#groups.get(key);
+      if (group) group.push(record);
+      else this.#groups.set(key, [record]);
+    }
+  }
+
+  /** Remove and return the first record with the same DNS data as `wanted` that `matches`. */
+  take(wanted: ZoneRecord, matches?: (item: ZoneRecord) => boolean): ZoneRecord | undefined {
+    const group = this.#groups.get(recordKey(wanted));
+    const index = group?.findIndex(
+      (item) => sameData(item, wanted) && (matches === undefined || matches(item)),
+    );
+    return index === undefined || index < 0 ? undefined : group?.splice(index, 1)[0];
   }
 }
 
@@ -634,7 +675,15 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
           ])
             if (!wanted.some((other) => sameRecord(other, record) || incompatible(other, record)))
               wanted.push(record);
-          const isWanted = (item: ZoneRecord) => wanted.some((record) => sameRecord(item, record));
+          // Only a record at a requested name can satisfy or clash with the request.
+          const names = new Set(wanted.map((record) => normalizeOwnerName(record.name)));
+          const atWantedName = (item: ZoneRecord) => names.has(normalizeOwnerName(item.name));
+          const isWanted = (item: ZoneRecord) =>
+            atWantedName(item) && wanted.some((record) => sameRecord(item, record));
+          const isConflict = (item: ZoneRecord) =>
+            atWantedName(item) &&
+            !isWanted(item) &&
+            wanted.some((record) => conflictsWith(item, record));
           const missing = wanted.filter(
             (record) => !snapshot.some((item) => sameRecord(item, record)),
           );
@@ -642,42 +691,33 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
           // record is checked, so a stale address beside a requested one is still reported.
           // Keep original `existing` entries for provider.deleteRecords (adapters like Spaceship
           // track provider-issued record identities), while rollback compares detached `snapshot` entries.
-          const conflicts = existing.filter(
-            (item) => !isWanted(item) && wanted.some((record) => conflictsWith(item, record)),
-          );
-          const snapshotConflicts = snapshot.filter(
-            (item) => !isWanted(item) && wanted.some((record) => conflictsWith(item, record)),
-          );
+          const conflicts = existing.filter(isConflict);
+          const snapshotConflicts = snapshot.filter(isConflict);
           const preExistingWanted = snapshot.filter(isWanted);
           // The zone a whole-zone write was built from: the adapter's own latest read, reusing the
           // first read's entries where they match, plus the conflicts the SDK itself removed.
           const baseline = (): ZoneRecord[] => {
             const base = writeBase;
             if (!provider.capabilities.wholeZoneWrites || !base) return snapshot;
-            const pool = [...snapshot];
-            const merged = base.map((record) => {
-              const index = pool.findIndex(
-                (item) =>
-                  item.editable === record.editable &&
-                  item.ttl === record.ttl &&
-                  sameRecord(item, {
-                    type: record.type.toUpperCase() as DnsRecordType,
-                    name: normalizeOwnerName(record.name),
-                    value: record.value,
-                  }),
-              );
-              return index >= 0 ? (pool.splice(index, 1)[0] ?? record) : record;
-            });
+            const pool = new RecordPool(snapshot);
+            const merged = base.map(
+              (record) =>
+                pool.take(
+                  record,
+                  (item) => item.editable === record.editable && item.ttl === record.ttl,
+                ) ?? record,
+            );
             for (const conflict of snapshotConflicts)
               if (!merged.includes(conflict)) merged.push(conflict);
             return merged;
           };
           // Records another writer changed between the SDK's read and the adapter's.
           const baseDrift = () => {
-            const base = baseline();
+            const base = new Set(baseline());
+            const read = new Set(snapshot);
             return (
-              base.some((record) => !snapshot.includes(record)) ||
-              snapshot.some((record) => !base.includes(record))
+              [...base].some((record) => !read.has(record)) ||
+              snapshot.some((record) => !base.has(record))
             );
           };
           const restoreExtras = () => ({ notCreated, baseDrift: baseDrift() });
@@ -685,27 +725,12 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
             const dropped = wanted.filter(
               (record) => !after.some((item) => sameRecord(item, record)),
             );
-            const remaining = after.filter(
-              (item) => !isWanted(item) && wanted.some((record) => conflictsWith(item, record)),
-            );
+            const remaining = after.filter(isConflict);
             const expectedKept = provider.capabilities.wholeZoneWrites
-              ? baseline().filter(
-                  (item) =>
-                    !isWanted(item) && !wanted.some((record) => conflictsWith(item, record)),
-                )
+              ? baseline().filter((item) => !isWanted(item) && !isConflict(item))
               : [];
-            const pool = [...after];
-            const collateral = expectedKept.filter((record) => {
-              const index = pool.findIndex((item) =>
-                sameRecord(item, {
-                  type: record.type.toUpperCase() as DnsRecordType,
-                  name: normalizeOwnerName(record.name),
-                  value: record.value,
-                }),
-              );
-              if (index >= 0) pool.splice(index, 1);
-              return index < 0;
-            });
+            const pool = expectedKept.length ? new RecordPool(after) : undefined;
+            const collateral = expectedKept.filter((record) => !pool?.take(record));
             if (!dropped.length && !remaining.length && !collateral.length) return undefined;
             const parts: string[] = [];
             if (dropped.length) parts.push(`${dropped.length} DNS record(s) are missing`);
@@ -884,8 +909,6 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
       value,
       ttl,
     });
-    const recordKey = (record: { name: string; type: string }) =>
-      `${normalizeOwnerName(record.name)}\0${record.type.toUpperCase()}`;
     const replacedSet = new Set(replaced);
     const preWantedSet = new Set(preExistingWanted);
     const requestedKeys = new Set(requested.map(recordKey));
@@ -944,18 +967,17 @@ export function createDnsClient(options: DnsClientOptions): DnsClient {
           ? records.filter((record) => requestedKeys.has(recordKey(record)))
           : [];
     const subtract = (expected: ZoneRecord[], actual: ZoneRecord[], exactTtlOnly = false) => {
-      const pool = [...actual];
+      if (!expected.length) return expected;
+      const pool = new RecordPool(actual);
       let pending = expected;
       for (const exact of exactTtlOnly ? [true] : [true, false])
-        pending = pending.filter((record) => {
-          const index = pool.findIndex(
-            (item) =>
-              sameRecord(item, asInput(record)) &&
-              (!exact || record.ttl === undefined || item.ttl === record.ttl),
-          );
-          if (index >= 0) pool.splice(index, 1);
-          return index < 0;
-        });
+        pending = pending.filter(
+          (record) =>
+            !pool.take(
+              record,
+              (item) => !exact || record.ttl === undefined || item.ttl === record.ttl,
+            ),
+        );
       return pending;
     };
     let restored = false;

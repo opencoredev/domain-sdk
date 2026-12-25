@@ -316,7 +316,8 @@ export function spaceship(options: SpaceshipOptions): DnsProvider {
           // once and accept the snapshot only if two consecutive full passes match.
           if (previousPages.has(key)) sawCrossPageDuplicate = true;
           pageKeys.push(key);
-          passSnapshot.push(JSON.stringify([key, item.ttl, item.group?.type ?? null]));
+          // `key` is already JSON, so appending it after the other two fields stays unambiguous.
+          passSnapshot.push(`${item.ttl} ${JSON.stringify(item.group?.type ?? null)} ${key}`);
           identities.set(record, identity);
           records.push(record);
         }

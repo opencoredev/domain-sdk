@@ -1,5 +1,3 @@
-import { getDomainWithoutSuffix, getPublicSuffix } from "tldts";
-
 import {
   absoluteRecordName,
   canonicalRecordValue,
@@ -16,6 +14,7 @@ import {
   type DomainSdkErrorCode,
 } from "../../core/errors";
 import { isAbortError, providerFetch, requireString, type Fetch } from "../../core/http";
+import { getDomainWithoutSuffix, getPublicSuffix } from "../../core/public-suffix";
 import { MAX_XML_BYTES, parseXml, type XmlElement } from "./xml";
 
 export interface NamecheapOptions {
@@ -62,22 +61,18 @@ async function readXmlResponse(response: Response): Promise<string> {
   };
   const chunks: string[] = [];
   let length = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      length += value.byteLength;
-      if (length > MAX_XML_BYTES) {
-        void reader.cancel().catch(() => {});
-        malformed();
-      }
-      chunks.push(decode(value));
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > MAX_XML_BYTES) {
+      void reader.cancel().catch(() => {});
+      malformed();
     }
-    chunks.push(decode());
-    return chunks.join("");
-  } finally {
-    reader.releaseLock();
+    chunks.push(decode(value));
   }
+  chunks.push(decode());
+  return chunks.join("");
 }
 
 function result(root: XmlElement, name: string): XmlElement {
@@ -108,17 +103,34 @@ function zoneRecord(host: Host, zone: string): ZoneRecord {
   };
 }
 
+const CANONICAL_TYPES = new Set(["A", "AAAA", "ALIAS", "CAA", "CNAME", "MX", "NS"]);
+
 function hostKey(host: Host, zone: string): string {
   const record = zoneRecord(host, zone);
   return JSON.stringify([
     record.type,
     record.name,
-    ["A", "AAAA", "ALIAS", "CAA", "CNAME", "MX", "NS"].includes(record.type)
-      ? safeCanonicalValue(record.type, record.value)
-      : record.value,
+    CANONICAL_TYPES.has(record.type) ? safeCanonicalValue(record.type, record.value) : record.value,
     record.ttl,
     host.type === "MX" || host.type === "MXE" ? (record.priority ?? 10) : undefined,
   ]);
+}
+
+/** Whether both lists hold the same hosts, in any order. */
+function sameHosts(expected: readonly Host[], actual: readonly Host[], zone: string): boolean {
+  if (expected.length !== actual.length) return false;
+  const counts = new Map<string, number>();
+  for (const host of expected) {
+    const key = hostKey(host, zone);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  for (const host of actual) {
+    const key = hostKey(host, zone);
+    const count = counts.get(key);
+    if (!count) return false;
+    counts.set(key, count - 1);
+  }
+  return true;
 }
 
 function isIPv4(value: string): boolean {
@@ -330,10 +342,8 @@ export function namecheap(options: NamecheapOptions): DnsProvider {
             details: { ...cause.details, committed: true },
           });
         }
-        const expected = hosts.map((host) => hostKey(host, zone)).sort();
-        const actual = after.hosts.map((host) => hostKey(host, zone)).sort();
         if (
-          JSON.stringify(expected) !== JSON.stringify(actual) ||
+          !sameHosts(hosts, after.hosts, zone) ||
           (snapshot.emailType !== undefined && snapshot.emailType !== after.emailType)
         ) {
           const expectedPool = hosts.map((host) => hostKey(host, zone));

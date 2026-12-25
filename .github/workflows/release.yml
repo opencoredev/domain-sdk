@@ -50,6 +50,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run test
+      # The docs show the SDK's types and examples, so a release also needs them to build.
+      - run: bun run --filter @domain-sdk/docs build
       - run: bun run release:check
       - run: bun run release:build
       - run: bun run test:registry

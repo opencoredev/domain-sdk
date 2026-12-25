@@ -19,8 +19,58 @@
     "check-types": {
       "dependsOn": ["^check-types", "build"]
     },
+    "@domain-sdk/docs#check-types": {
+      "dependsOn": ["^build"]
+    },
     "test": {
       "dependsOn": ["build"]
+    },
+    "@domain-sdk/docs#test": {
+      "dependsOn": ["^build"]
+    },
+    "check:snippets": {
+      "cache": false
+    },
+    "validate": {
+      "cache": false
+    },
+    "assert:build": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "env": ["VERCEL_PROJECT_PRODUCTION_URL"]
+    },
+    "audit": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "env": ["VERCEL_PROJECT_PRODUCTION_URL"]
+    },
+    "//#format:check": {
+      "cache": false
+    },
+    "//#test:registry": {
+      "cache": false
+    },
+    "//#registry:validate": {
+      "cache": false
+    },
+    "//#registry:build": {
+      "dependsOn": [
+        "//#format:check",
+        "@domain-sdk/docs#build",
+        "@domain-sdk/docs#check-types",
+        "@domain-sdk/docs#validate"
+      ],
+      "cache": false
+    },
+    "//#release:build": {
+      "dependsOn": [
+        "@opencoredev/domain-sdk#check-types",
+        "@opencoredev/domain-sdk#test",
+        "@domain-sdk/docs#build",
+        "@domain-sdk/docs#check-types",
+        "@domain-sdk/docs#test"
+      ],
+      "cache": false
     },
     "dev": {
       "cache": false,
