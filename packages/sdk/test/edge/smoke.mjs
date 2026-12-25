@@ -25,6 +25,10 @@ const { createDnsClient, createDomainClient } = await import("@opencoredev/domai
 const { memoryDnsProvider, memoryProvider } = await import("@opencoredev/domain-sdk/testing");
 const domains = createDomainClient({ provider: memoryProvider({ initialStatus: "active" }) });
 const domain = await domains.add("app.customer.com");
-const dns = createDnsClient({ provider: memoryDnsProvider() });
+const provider = memoryDnsProvider();
+const dns = createDnsClient({ provider });
 const records = await dns.applyDomainRecords(domain, { zone: "customer.com" });
-console.log(JSON.stringify({ loaded, status: domain.status, records: records.length }));
+// Without `zone`, the client infers it, which loads the public suffix list for the first time.
+await dns.ensureRecords([{ type: "A", name: "app.customer.co.uk", value: "192.0.2.1" }]);
+const inferred = provider.records("customer.co.uk").map((record) => record.name);
+console.log(JSON.stringify({ loaded, status: domain.status, records: records.length, inferred }));
