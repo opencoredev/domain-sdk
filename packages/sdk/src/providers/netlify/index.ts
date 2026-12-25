@@ -1,5 +1,3 @@
-import { getDomain } from "tldts";
-
 import { abortedError, DomainSdkError } from "../../core/errors";
 import {
   httpError,
@@ -9,6 +7,7 @@ import {
   requireString,
   type Fetch,
 } from "../../core/http";
+import { getDomain } from "../../core/public-suffix";
 import type {
   DomainProvider,
   ProviderContext,

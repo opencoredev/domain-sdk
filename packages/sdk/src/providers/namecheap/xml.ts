@@ -9,9 +9,15 @@ export interface XmlElement {
 
 export const MAX_XML_BYTES = 1_048_576;
 const MAX_DEPTH = 100;
-const XML_NAME_START =
-  /[:A-Z_a-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u{10000}-\u{effff}]/u;
-const XML_NAME_EXTRA = /[-.0-9\u00b7\u203f-\u2040]|[\u0300-\u036f]/u;
+/** A name start character, then any number of name characters. */
+const XML_NAME =
+  /[:A-Z_a-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u{10000}-\u{effff}][-.0-9:A-Z_a-z\u00b7\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u037d\u037f-\u1fff\u200c-\u200d\u203f-\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u{10000}-\u{effff}]*/uy;
+/**
+ * Anything outside the XML 1.0 `Char` production, including lone surrogates. It has no `u` flag
+ * because Bun 1.3 misses a lone surrogate followed by U+FFFE in a negated Unicode class.
+ */
+const INVALID_CHARACTER =
+  /[^\t\n\r\u0020-\ufffd]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const ENTITIES: Record<string, string> = {
   amp: "&",
   lt: "<",
@@ -38,6 +44,7 @@ function validCharacter(codePoint: number): boolean {
 }
 
 function decodeEntities(value: string): string {
+  if (!value.includes("&")) return value;
   const decoded: string[] = [];
   let position = 0;
   while (position < value.length) {
@@ -62,13 +69,15 @@ function decodeEntities(value: string): string {
 }
 
 export function parseXml(input: string): XmlElement {
-  if (input.length > MAX_XML_BYTES || new TextEncoder().encode(input).length > MAX_XML_BYTES) {
+  // A UTF-16 code unit takes at most three UTF-8 bytes, so only long inputs need an exact count.
+  if (
+    input.length > MAX_XML_BYTES ||
+    (input.length * 3 > MAX_XML_BYTES && new TextEncoder().encode(input).length > MAX_XML_BYTES)
+  ) {
     return invalidXml();
   }
-  for (const character of input) {
-    if (!validCharacter(character.codePointAt(0)!)) return invalidXml();
-  }
-  const source = input.replace(/\r\n?/g, "\n");
+  if (INVALID_CHARACTER.test(input)) return invalidXml();
+  const source = input.includes("\r") ? input.replace(/\r\n?/g, "\n") : input;
   let position = source.startsWith("\ufeff") ? 1 : 0;
   const documentStart = position;
   let root: XmlElement | undefined;
@@ -76,23 +85,20 @@ export function parseXml(input: string): XmlElement {
 
   function skipWhitespace(): boolean {
     const start = position;
-    while (position < source.length && /[\t\n\r ]/.test(source[position]!)) position++;
+    while (position < source.length) {
+      const code = source.charCodeAt(position);
+      if (code !== 0x20 && code !== 0x0a && code !== 0x09 && code !== 0x0d) break;
+      position++;
+    }
     return position > start;
   }
 
   function readName(): string {
-    const start = position;
-    const firstCodePoint = source.codePointAt(position);
-    if (firstCodePoint === undefined) return invalidXml();
-    const first = String.fromCodePoint(firstCodePoint);
-    if (!XML_NAME_START.test(first)) return invalidXml();
-    position += first.length;
-    while (position < source.length) {
-      const character = String.fromCodePoint(source.codePointAt(position)!);
-      if (!XML_NAME_START.test(character) && !XML_NAME_EXTRA.test(character)) break;
-      position += character.length;
-    }
-    return source.slice(start, position);
+    XML_NAME.lastIndex = position;
+    const name = XML_NAME.exec(source)?.[0];
+    if (name === undefined) return invalidXml();
+    position += name.length;
+    return name;
   }
 
   function readAttributes(terminator: string, allowEntities = true): Record<string, string> {
@@ -114,12 +120,18 @@ export function parseXml(input: string): XmlElement {
       if (end === -1) return invalidXml();
       const value = source.slice(position, end);
       if (value.includes("<") || (!allowEntities && value.includes("&"))) return invalidXml();
-      Object.defineProperty(attributes, name, {
-        value: decodeEntities(value.replace(/[\t\n\r]/g, " ")),
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
+      const decoded = decodeEntities(
+        /[\t\n\r]/.test(value) ? value.replace(/[\t\n\r]/g, " ") : value,
+      );
+      // A plain assignment to an inherited name such as `__proto__` would not create the attribute.
+      if (name in attributes)
+        Object.defineProperty(attributes, name, {
+          value: decoded,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      else attributes[name] = decoded;
       position = end + 1;
     }
     return invalidXml();

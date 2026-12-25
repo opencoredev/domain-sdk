@@ -55,26 +55,24 @@ async function readText(response: Response, maxBytes: number, provider?: string)
     throw responseTooLarge(response, maxBytes, provider);
   }
   if (!response.body) return "";
+  // The body is read once and dropped, so the lock is never released: `releaseLock()` builds a
+  // rejection for `reader.closed`, which costs over a millisecond the first time in Node.js.
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const chunks: string[] = [];
   let length = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      length += value.byteLength;
-      if (length > maxBytes) {
-        void reader.cancel().catch(() => {});
-        throw responseTooLarge(response, maxBytes, provider);
-      }
-      chunks.push(decoder.decode(value, { stream: true }));
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > maxBytes) {
+      void reader.cancel().catch(() => {});
+      throw responseTooLarge(response, maxBytes, provider);
     }
-    chunks.push(decoder.decode());
-    return chunks.join("");
-  } finally {
-    reader.releaseLock();
+    chunks.push(decoder.decode(value, { stream: true }));
   }
+  chunks.push(decoder.decode());
+  return chunks.join("");
 }
 
 export function isAbortError(error: unknown): boolean {
